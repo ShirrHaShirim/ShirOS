@@ -29,6 +29,27 @@ ENSEMBLE_PARTS = [
     "打击乐团",
 ]
 
+# The same stable identity nodes serve both the browser tree and performance
+# credits. Broad owner classifications stay assignable; specific formations are
+# derived from the credited recording/track, just like a person's instrument.
+ENSEMBLE_FAMILIES = {
+    "乐团": ["交响乐团", "室内乐团", "弦乐团", "管乐团", "铜管乐团", "民乐团", "打击乐团"],
+    "乐队": ["摇滚乐队", "流行乐队", "爵士乐队", "大乐队"],
+    "合唱团": ["室内合唱团", "儿童合唱团"],
+    "室内乐组合": [
+        "弦乐四重奏",
+        "弦乐三重奏",
+        "钢琴三重奏",
+        "钢琴四重奏",
+        "管乐五重奏",
+        "铜管五重奏",
+    ],
+}
+ENSEMBLE_PARENTS = {
+    **dict.fromkeys(ENSEMBLE_PARTS, "团体编制"),
+    **{part: family for family, parts in ENSEMBLE_FAMILIES.items() for part in parts},
+}
+
 GROUPS = {
     "键盘乐器": [
         "钢琴",
@@ -116,21 +137,27 @@ GROUPS = {
         "男高音",
         "男中音",
         "男低音",
-        "主唱",
-        "和声",
-        "说唱",
-        "口技",
     ],
+    "演唱职责": ["主唱", "和声"],
+    "声乐技法": ["说唱", "口技"],
     "团体编制": ENSEMBLE_PARTS,
+}
+
+VOCAL_GROUPS = ("声部分工", "演唱职责", "声乐技法")
+VOCAL_PARTS = {part for group in VOCAL_GROUPS for part in GROUPS[group]}
+# Occupational identities and credit dimensions are siblings within vocal
+# performance. Neither Singer identity is a voice type or a singing duty.
+VOCAL_PARENTS = {
+    "声乐演唱": "音乐家",
+    "歌唱家": "声乐演唱",
+    "歌手": "声乐演唱",
+    **dict.fromkeys(VOCAL_GROUPS, "声乐演唱"),
+    **{part: group for group in VOCAL_GROUPS for part in GROUPS[group]},
 }
 
 PARTS = [part for children in GROUPS.values() for part in children]
 PART_ROLES = {
-    part: "ensemble"
-    if part in ENSEMBLE_PARTS
-    else "singer"
-    if part in GROUPS["声部分工"]
-    else "performer"
+    part: "ensemble" if part in ENSEMBLE_PARTS else "singer" if part in VOCAL_PARTS else "performer"
     for part in PARTS
 }
 ALL_CLASSES = {"classical", "rock", "pop", "jazz", "electronic", "hiphop", "world", "other"}
@@ -151,8 +178,19 @@ PART_CLASSES.update(
 
 
 def ui_catalogue() -> dict[str, Any]:
+    # Person and ensemble credits use the same grouped selector. Each specific
+    # credit occurs once, including the selectable chamber and choir headings.
+    groups = {name: parts for name, parts in GROUPS.items() if name != "团体编制"}
+    groups.update(
+        {
+            family: ([family] if family in ENSEMBLE_PARTS else []) + parts
+            for family, parts in ENSEMBLE_FAMILIES.items()
+        }
+    )
+    grouped = {part for parts in groups.values() for part in parts}
+    groups["团体编制"] = [part for part in ENSEMBLE_PARTS if part not in grouped]
     return {
-        "groups": GROUPS,
+        "groups": groups,
         "parts": {
             name: {"role": PART_ROLES[name], "classes": sorted(classes)}
             for name, classes in PART_CLASSES.items()

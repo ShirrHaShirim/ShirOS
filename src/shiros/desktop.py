@@ -596,6 +596,9 @@ def run() -> None:
 
 
 def main() -> None:
+    from multiprocessing import freeze_support
+
+    freeze_support()
     try:
         run()
     except Exception as error:

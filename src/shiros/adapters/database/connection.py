@@ -4,7 +4,7 @@ from sqlalchemy import URL, Engine, create_engine, text
 
 from shiros.core.schemas import Schema
 
-EXPECTED_REVISION = "0031_music_catalog_sort"
+EXPECTED_REVISION = "0034_music_performance"
 
 
 class DatabaseHealth(Schema):

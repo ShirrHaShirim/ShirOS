@@ -26,7 +26,8 @@ def main():
     parser.add_argument("--database", help="Optional isolated database name")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
-    url = Settings().database_url()
+    settings = Settings()
+    url = settings.database_url()
     if args.database:
         url = url.set(database=args.database)
     engine = make_engine(url)

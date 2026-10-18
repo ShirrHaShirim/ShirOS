@@ -139,12 +139,17 @@ def save_node(
 ) -> dict[str, Any]:
     name = _name(name)
     from shiros.domains.music_classes import CLASSES
-    from shiros.domains.music_profiles import DERIVED_NAMES
+    from shiros.domains.music_profiles import DERIVED_NAMES, MANUAL_NAMES
 
     if namespace == "genre" and parent is None and not music_class:
         music_class = next((key for key, label in CLASSES.items() if label == name), "")
 
-    if namespace == "identity" and name in DERIVED_NAMES and not derived_only:
+    if (
+        namespace == "identity"
+        and name in DERIVED_NAMES
+        and name not in MANUAL_NAMES
+        and not derived_only
+    ):
         raise ValueError("music.identity_from_relations")
     identifier = identifier or uuid4()
     old = (
@@ -163,7 +168,10 @@ def save_node(
         raise ValueError("music.revision_conflict")
     if old and old["deleted"]:
         raise ValueError("music.taxonomy_not_found")
-    if old and old["derived_only"] and not derived_only:
+    # A manual class name may be unlocked, which is how 合唱团 turns from a derived
+    # 团体编制 part into the group class the owner assigns. Every other name stays
+    # credit-derived.
+    if old and old["derived_only"] and not derived_only and name not in MANUAL_NAMES:
         raise ValueError("music.identity_from_relations")
     if namespace == "genre" and parent:
         from shiros.domains.music_classes import genre_class
@@ -197,7 +205,8 @@ def save_node(
             "INSERT INTO music_taxonomy(id,scope_id,namespace,name,parent_id,created_by,"
             "derived_only,music_class) VALUES (:id,:s,:ns,:n,:p,:a,:derived,:class) "
             "ON CONFLICT(id) DO UPDATE SET "
-            "name=:n,parent_id=:p,revision=music_taxonomy.revision+1"
+            "name=:n,parent_id=:p,derived_only=:derived,"
+            "revision=music_taxonomy.revision+1"
         ),
         {
             "id": identifier,
@@ -274,26 +283,40 @@ def delete_node(
 
 def seed(c: Connection, actor: UUID, scope: UUID) -> None:
     from shiros.domains.music_classes import CLASSES
-    from shiros.domains.music_identity_catalogue import GROUPS
+    from shiros.domains.music_identity_catalogue import ENSEMBLE_PARENTS, GROUPS, VOCAL_PARENTS
     from shiros.domains.music_profiles import (
         DERIVED_NAMES,
         IDENTITIES,
+        MANUAL_NAMES,
         PERFORMANCE_ROLES,
         identity_id,
     )
 
     hierarchy: list[tuple[str, str | None]] = [(name, None) for name in IDENTITIES]
+    hierarchy.append(("声乐演唱", "音乐家"))
     hierarchy += [(child, name) for name, children in IDENTITIES.items() for child in children]
     hierarchy += [
         (group, "团体" if group == "团体编制" else "音乐家" if group == "声部分工" else "演奏家")
         for group in GROUPS
     ]
-    hierarchy += [(part, group) for group, parts in GROUPS.items() for part in parts]
+    # A manual class name lives under 团体, so its part entry would move the same
+    # name-only node back under 团体编制 on every seed.
+    hierarchy.append(("室内乐组合", "团体编制"))
+    hierarchy += [
+        (part, ENSEMBLE_PARENTS.get(part, group))
+        for group, parts in GROUPS.items()
+        for part in parts
+        if part not in MANUAL_NAMES and part != "室内乐组合"
+    ]
     for label, above in hierarchy:
+        above = VOCAL_PARENTS.get(label, above)
         identifier = identity_id(scope, label)
         parent = identity_id(scope, above) if above else None
         existing = c.execute(
-            text("SELECT parent_id,deleted,revision FROM music_taxonomy WHERE id=:id"),
+            text(
+                "SELECT parent_id,deleted,revision,derived_only,name FROM music_taxonomy "
+                "WHERE id=:id"
+            ),
             {"id": identifier},
         ).first()
         if not existing:
@@ -305,7 +328,78 @@ def seed(c: Connection, actor: UUID, scope: UUID) -> None:
                 label,
                 parent,
                 identifier,
-                derived_only=label in DERIVED_NAMES,
+                derived_only=label in DERIVED_NAMES and label not in MANUAL_NAMES,
+            )
+        elif (
+            label in VOCAL_PARENTS
+            and existing.name == label
+            and not existing.deleted
+            and existing.parent_id
+            in {
+                identity_id(scope, "音乐家"),
+                identity_id(scope, "声部分工"),
+            }
+            and existing.parent_id != parent
+            and c.scalar(
+                text("SELECT 1 FROM music_taxonomy WHERE id=:p AND scope_id=:s AND NOT deleted"),
+                {"p": parent, "s": scope},
+            )
+        ):
+            # Upgrade known legacy placements in place, retaining IDs and history.
+            save_node(
+                c,
+                actor,
+                scope,
+                "identity",
+                label,
+                parent,
+                identifier,
+                revision=existing.revision,
+                derived_only=True,
+            )
+        elif (
+            label in MANUAL_NAMES
+            and not existing.deleted
+            and existing.derived_only
+            and existing.parent_id == identity_id(scope, "团体编制")
+        ):
+            # Only the factory default moves: 合唱团 used to be one 团体编制 part, and
+            # the owner now assigns it as a group class as well. An edited tree stays.
+            save_node(
+                c,
+                actor,
+                scope,
+                "identity",
+                label,
+                parent,
+                identifier,
+                revision=existing.revision,
+                derived_only=False,
+            )
+        elif (
+            label in ENSEMBLE_PARENTS
+            and label not in MANUAL_NAMES
+            and not existing.deleted
+            and existing.name == label
+            and existing.parent_id == identity_id(scope, "团体编制")
+            and parent != existing.parent_id
+            and c.scalar(
+                text("SELECT 1 FROM music_taxonomy WHERE id=:p AND scope_id=:s AND NOT deleted"),
+                {"p": parent, "s": scope},
+            )
+        ):
+            # Upgrade only the old flat factory branch. Stable IDs, credit
+            # details and owner-customized placements/names remain untouched.
+            save_node(
+                c,
+                actor,
+                scope,
+                "identity",
+                label,
+                parent,
+                identifier,
+                revision=existing.revision,
+                derived_only=True,
             )
         elif (
             label in PERFORMANCE_ROLES
@@ -387,6 +481,8 @@ def seed(c: Connection, actor: UUID, scope: UUID) -> None:
 
 
 def assign(c: Connection, scope: UUID, identifier: UUID, namespace: str, ids: list[UUID]) -> None:
+    if namespace == "identity" and ids:
+        require_max_class_kind(c, scope, identifier, ids)
     for node_id in set(ids):
         node = get_node(c, scope, node_id)
         if node["namespace"] != namespace:
@@ -402,6 +498,43 @@ def assign(c: Connection, scope: UUID, identifier: UUID, namespace: str, ids: li
             text("INSERT INTO music_taxonomy_links VALUES (:id,:s,:ns,:node)"),
             {"id": identifier, "s": scope, "ns": namespace, "node": node_id},
         )
+
+
+def max_class_kind(c: Connection, scope: UUID, node_id: UUID) -> str:
+    """The object kind a hand-assigned identity class belongs to, or '' for any.
+
+    The identity tree is rooted at the three kind classes (音乐家 / 团体 / 机构), so an
+    assignable node inherits its root's kind. That makes 乐团, 乐队 and owner-created
+    classes such as 室内乐团 under 团体 group-only without enumerating names here.
+    """
+    from shiros.domains.music_profiles import KIND_MAX_CLASSES
+
+    root = c.scalar(
+        text(
+            "WITH RECURSIVE walk AS ("
+            "SELECT id,parent_id,name FROM music_taxonomy "
+            "WHERE id=:id AND scope_id=:s AND NOT deleted "
+            "UNION SELECT n.id,n.parent_id,n.name FROM music_taxonomy n JOIN walk w "
+            "ON n.id=w.parent_id WHERE n.scope_id=:s AND NOT n.deleted) "
+            "SELECT name FROM walk WHERE parent_id IS NULL LIMIT 1"
+        ),
+        {"id": node_id, "s": scope},
+    )
+    return next((kind for kind, name in KIND_MAX_CLASSES.items() if name == root), "")
+
+
+def require_max_class_kind(c: Connection, scope: UUID, identifier: UUID, ids: list[UUID]) -> None:
+    """Reject a group class on a person, an institution class on a group, and so on."""
+    kind = c.scalar(
+        text("SELECT kind FROM music_objects WHERE id=:id AND scope_id=:s"),
+        {"id": identifier, "s": scope},
+    )
+    if kind is None:
+        raise ValueError("music.identity_people_only")
+    for node_id in set(ids):
+        required = max_class_kind(c, scope, node_id)
+        if required and required != kind:
+            raise ValueError("music.identity_kind_mismatch")
 
 
 def assigned(c: Connection, scope: UUID, identifier: UUID, namespace: str) -> list[dict[str, Any]]:

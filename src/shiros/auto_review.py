@@ -13,6 +13,7 @@ from shiros.core.privacy import AMOUNT, PrivacyInput, RuleBasedPrivacyPolicy, Se
 from shiros.identity import DatabasePermissions, audit
 from shiros.memory_metadata import store_initial_canonical_title
 from shiros.shared_memory import build_shared_memory
+from shiros.text_processing import CPU_TEXT_CHARS, cpu_task, normalized, remember, text_processing
 
 POLICY_PRINCIPAL = "system:auto-review:ordinary-v1"
 SENSITIVE = re.compile(
@@ -35,26 +36,47 @@ SENSITIVE = re.compile(
 )
 
 
+@text_processing
 def review_reason(*values: str) -> str:
-    """Classify originals before redaction; callers cannot supply this decision."""
-    policy = RuleBasedPrivacyPolicy()
-    for value in values:
-        normalized = unicodedata.normalize("NFKC", value)
-        for content in (value, normalized):
-            decision = policy.evaluate(PrivacyInput(text=content, reviewed=True))
-            if not decision.persistence_allowed:
-                return "blocked_privacy"
-            if (
-                decision.sensitivity != Sensitivity.ORDINARY
-                or AMOUNT.search(content)
-                or SENSITIVE.search(content)
-            ):
-                return "requires_sensitive_review"
-            if any(unicodedata.category(char) in {"Cf", "Co", "Cs"} for char in content):
-                return "requires_uncertain_review"
+    for value in dict.fromkeys(values):
+        reason = _cached_review(value)
+        if reason != "auto_approve_ordinary_v1":
+            return reason
     return "auto_approve_ordinary_v1"
 
 
+def _cached_review(value: str) -> str:
+    reason: str = remember(
+        ("review_reason", value),
+        lambda: (
+            cpu_task(_review_value, value) if len(value) >= CPU_TEXT_CHARS else _review_value(value)
+        ),
+    )
+    return reason
+
+
+@text_processing
+def _review_value(value: str) -> str:
+    """Classify originals before redaction; callers cannot supply this decision."""
+    policy = RuleBasedPrivacyPolicy()
+    for content in dict.fromkeys((value, normalized(value))):
+        decision = policy.evaluate(PrivacyInput(text=content, reviewed=True))
+        if not decision.persistence_allowed:
+            return "blocked_privacy"
+        if (
+            decision.sensitivity != Sensitivity.ORDINARY
+            or AMOUNT.search(content)
+            or SENSITIVE.search(content)
+        ):
+            return "requires_sensitive_review"
+        if not content.isascii() and any(
+            unicodedata.category(char) in {"Cf", "Co", "Cs"} for char in content
+        ):
+            return "requires_uncertain_review"
+    return "auto_approve_ordinary_v1"
+
+
+@text_processing
 def approve_new_candidate(
     engine: Engine,
     connection: Connection,

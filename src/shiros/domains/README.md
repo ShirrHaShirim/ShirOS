@@ -1,4 +1,4 @@
-# Domain Ownership — 0.7.18
+# Domain Ownership — 0.7.20
 
 `music.py` and related `music_*.py` modules own the Music Library. Explicit tables distinguish Works, Recordings, Releases, Tracks, profiles, relationships, taxonomy, reviews and images. Music shares PostgreSQL, sources, permissions, scope and auditing with Shared Memory, but music objects do not automatically become Memory records.
 

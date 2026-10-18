@@ -30,6 +30,7 @@ from shiros.intake import content_hash
 from shiros.memory_limits import MAX_MEMORY_CHARS
 from shiros.memory_mutations import edit_memory
 from shiros.shared_memory import build_shared_memory
+from shiros.text_processing import text_processing
 from shiros.visibility import memory_visible
 
 Provider = Literal["gpt", "codex", "opencode", "deepseek", "deepseek-harness"]
@@ -348,6 +349,7 @@ class CaptureService:
         DatabasePermissions(c).require(grant["actor_id"], grant["scope_id"], "admin")
         return dict(grant)
 
+    @text_processing
     def ingest(
         self,
         grant_id: UUID,

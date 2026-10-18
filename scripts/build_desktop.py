@@ -124,7 +124,7 @@ def main() -> None:
         )
         shutil.copytree(ROOT / "desktop" / "gpt-sync", destination / "GPT-Sync", dirs_exist_ok=True)
         shutil.copy2(ROOT / "docs" / "user-manual.md", destination / "使用说明书.md")
-        shutil.copy2(ROOT / "prompt.txt", destination / "prompt.txt")
+        shutil.copy2(ROOT / "desktop" / "install-prompt.txt", destination / "prompt.txt")
         shutil.copy2(ROOT / "docs" / "desktop-third-party.md", destination / "第三方说明.md")
         if args.music_seed:
             shutil.copy2(args.music_seed, destination / "music-seed.json.gz")

@@ -1,4 +1,6 @@
-# Local Workbench — 0.7.18
+# Local Workbench — 0.7.20
+
+Music lifecycle controls share the API/MCP transaction and permission boundary. Detail offers merge preview, archive and protected deletion; group classifications are editable. Visible artwork loads lazily with six concurrent requests, paging appends existing cards, and stale responses cannot replace a newer view. See [0.7.20 report](../../../../docs/v0.7.20-report.md).
 
 Native HTML/CSS/JavaScript adapter served by `apps/workbench.py`. Start with
 `uv run shiros web --port 8001` and open the authorized session with `uv run shiros open`.

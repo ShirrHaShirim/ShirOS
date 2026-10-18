@@ -3,7 +3,6 @@
 import asyncio
 import hashlib
 import math
-import unicodedata
 from contextlib import nullcontext
 from uuid import UUID, uuid4
 
@@ -25,7 +24,7 @@ from shiros.core.events import Event
 from shiros.core.ingestion import InferenceWrite, MemoryWrite
 from shiros.core.memory import Memory
 from shiros.core.permissions import AccessRequest, PermissionService
-from shiros.core.privacy import PrivacyInput, PrivacyPolicy, Sensitivity
+from shiros.core.privacy import PrivacyInput, PrivacyPolicy, RuleBasedPrivacyPolicy, Sensitivity
 from shiros.core.records import (
     Artifact,
     EntityRecord,
@@ -36,12 +35,33 @@ from shiros.core.records import (
 )
 from shiros.core.schemas import EvidenceLevel, Provenance, utc_now
 from shiros.review import ReviewAuthority, fingerprint
+from shiros.text_processing import CPU_TEXT_CHARS, cpu_task, normalized, remember, text_processing
 from shiros.visibility import memory_visible
 
 
 def content_fingerprint(request: MemoryWrite | InferenceWrite) -> str:
     """Only sanitized input reaches this persistent digest; transport keys are excluded."""
     return fingerprint(request.model_copy(update={"idempotency_key": UUID(int=0)}))
+
+
+@text_processing
+def _sanitize_standard(value: str) -> tuple[str, Sensitivity]:
+    return _sanitize_value(RuleBasedPrivacyPolicy(), value)
+
+
+def _sanitize_value(policy: PrivacyPolicy, value: str) -> tuple[str, Sensitivity]:
+    original = policy.evaluate(PrivacyInput(text=value, reviewed=True))
+    clean = normalized(value).replace("\r\n", "\n").strip()
+    decision = policy.evaluate(PrivacyInput(text=clean, reviewed=True))
+    if (
+        not original.persistence_allowed
+        or not decision.persistence_allowed
+        or decision.safe_text is None
+    ):
+        raise PermissionError("privacy.persistence_denied")
+    if not decision.safe_text:
+        raise ValueError("memory.empty_content")
+    return decision.safe_text, decision.sensitivity
 
 
 class MemoryService:
@@ -70,20 +90,16 @@ class MemoryService:
         if not self.permissions.allows(request):
             raise PermissionError("permission.denied")
 
+    @text_processing
     def sanitize(self, value: str) -> tuple[str, Sensitivity]:
-        # Check original as well as normalized text, before any persistent fingerprint.
-        original = self.privacy.evaluate(PrivacyInput(text=value, reviewed=True))
-        normalized = unicodedata.normalize("NFKC", value).replace("\r\n", "\n").strip()
-        decision = self.privacy.evaluate(PrivacyInput(text=normalized, reviewed=True))
-        if (
-            not original.persistence_allowed
-            or not decision.persistence_allowed
-            or decision.safe_text is None
-        ):
-            raise PermissionError("privacy.persistence_denied")
-        if not decision.safe_text:
-            raise ValueError("memory.empty_content")
-        return decision.safe_text, decision.sensitivity
+        if type(self.privacy) is not RuleBasedPrivacyPolicy:
+            return self._sanitize(value)
+        return remember(("sanitize", value), lambda: self._sanitize(value))
+
+    def _sanitize(self, value: str) -> tuple[str, Sensitivity]:
+        if len(value) >= CPU_TEXT_CHARS and type(self.privacy) is RuleBasedPrivacyPolicy:
+            return cpu_task(_sanitize_standard, value)
+        return _sanitize_value(self.privacy, value)
 
     async def ingest(self, actor_id: UUID, request: MemoryWrite, approval_id: UUID) -> Memory:
         # Synchronous SQLAlchemy transactions run off the caller's event loop.
@@ -363,13 +379,17 @@ class MemoryService:
             if receipt:
                 if receipt["input_hash"] != fingerprint(safe):
                     raise ValueError("memory.idempotency_conflict")
-                evidence_ids: list[UUID] = list(connection.execute(
-                    text(
-                        "SELECT memory_revision_id FROM inference_evidence "
-                        "WHERE inference_id=:id ORDER BY memory_revision_id"
-                    ),
-                    {"id": receipt["result_id"]},
-                ).scalars().all())
+                evidence_ids: list[UUID] = list(
+                    connection.execute(
+                        text(
+                            "SELECT memory_revision_id FROM inference_evidence "
+                            "WHERE inference_id=:id ORDER BY memory_revision_id"
+                        ),
+                        {"id": receipt["result_id"]},
+                    )
+                    .scalars()
+                    .all()
+                )
                 if not evidence_ids or any(
                     not memory_visible(connection, item_id) for item_id in evidence_ids
                 ):

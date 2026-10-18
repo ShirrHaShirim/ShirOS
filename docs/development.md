@@ -1,4 +1,4 @@
-# Development — 0.7.18
+# Development — 0.7.20
 
 当前验证与类型检查债务见 [源码发布记录](source-publication-20261014.md)。默认 `uv sync` 安装 dev 工具；桌面构建另用 `uv sync --group desktop --locked`。业务工作台使用 `uv run shiros web --port 8001` 和另一终端中的 `uv run shiros open`；`shiros dev` 是独立健康 API。
 
@@ -77,6 +77,11 @@ uv run shiros integration
 
 ## Migration 与日志
 
+普通数据写入不备份。仅代码改动前执行 `python scripts/music_batch_backup.py --force`；
+新备份成功后删除旧备份，最多保留最近两份，不做每日定时备份。
+具体规则见 [音乐录入规则](music-entry-rules.md)。
+2026-10-19 的详情性能与真实页面验证见 [v0.7.20 技术报告](v0.7.20-report.md)。
+
 ```powershell
 uv run alembic revision -m 'describe change'
 uv run shiros migrate
@@ -99,7 +104,7 @@ uv run shiros memory-demo --locale en-US
 uv run python scripts/local_db.py test
 ```
 
-演示的 UUID 与幂等键固定，只写合成内容；同一输入重复执行返回同一个 memory_id。完成当前升级后 `/health/ready` 应报告 head `0031_music_catalog_sort`；旧版本报告中的 migration 只描述当时状态。
+演示的 UUID 与幂等键固定，只写合成内容；同一输入重复执行返回同一个 memory_id。完成当前升级后 `/health/ready` 应报告 head `0034_music_performance`；旧版本报告中的 migration 只描述当时状态。
 
 Python 入口是 `shiros.shared_memory.build_shared_memory(engine, permissions)`。`reviews.approve(reviewer, actor, request)` 必须由可信本地应用/人工审阅调用，批准有效期 30 分钟，进程重启后失效；`memory.ingest(actor, request, approval)` 才是统一写入入口。不要将 ReviewAuthority 直接公开为匿名 HTTP 接口。
 

@@ -1521,7 +1521,7 @@ wheels = [
 
 [[package]]
 name = "shiros"
-version = "0.7.18"
+version = "0.7.20"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },

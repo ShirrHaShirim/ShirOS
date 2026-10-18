@@ -1,19 +1,13 @@
-# ShirOS v0.7.15 使用说明书
+# ShirOS v0.7.20 使用说明书
 
-本次朋友测试版优先阅读「测试说明.md」：安装文件为 `ShirOS-0.7.15-test-Setup.exe`，提供完整界面和经授权的曲库、图片与关联；不含评价、收藏状态与外部音源链接，记忆/文件/对话为空。
-
-测试版安装目录为 `%LOCALAPPDATA%\Programs\ShirOS-test`，数据目录为 `%LOCALAPPDATA%\ShirOS-Desktop\test`，与正式 full/core 版分开。首次新目录启动导入曲库；重复启动保留修改，不覆盖数据。测试版不监视已有下载文件夹，GPT 导出可主动导入。
-
-支持中英文、七星评价与保留的豆瓣五星评价、独立标签分组、关联人物/作品搜索、分角色跨页关联编辑及改编者。子作品/子录音仅在内部页显示，子录音不评分；快速详情不列出完整曲目和全部关联。设置内可更改明暗配色、全屏/窗口及后台运行；退出请使用托盘「退出桌面程序」。
-
-下面是通用操作说明。普通 full/core 版为空白安装；测试版曲库非空，以「测试说明.md」为准。
+full 版包含音乐库，core 版提供记忆、审核与文件库。安装包首次启动创建独立空白资料库。
 
 ## 安装与首次启动
 
 适用于 Windows 10/11 x64。安装前确认系统已安装 Microsoft Edge WebView2 Runtime；一般随 Edge 提供。缺少时从微软官方下载并安装：https://developer.microsoft.com/microsoft-edge/webview2/
 
-- `ShirOS-0.7.15-full-Setup.exe`：记忆、审核、文件库和音乐库。
-- `ShirOS-0.7.15-core-Setup.exe`：记忆、审核、文件库，不开放音乐功能。
+- `ShirOS-0.7.20-full-Setup.exe`：记忆、审核、文件库和音乐库。
+- `ShirOS-0.7.20-core-Setup.exe`：记忆、审核、文件库，不开放音乐功能。
 
 双击安装包，选择安装位置，再从桌面快捷方式启动。无需 Python、Docker 或另装 PostgreSQL。首次初始化可能需要数十秒。安装包未做商业代码签名；可用 SHA256SUMS.txt 核对文件完整性。
 

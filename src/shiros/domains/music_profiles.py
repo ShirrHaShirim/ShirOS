@@ -5,11 +5,18 @@ from uuid import UUID, uuid5
 
 from sqlalchemy import Connection, text
 
-from shiros.domains.music_identity_catalogue import GROUPS, PART_ROLES, PARTS
+from shiros.domains import music_graph, music_list
+from shiros.domains.music_identity_catalogue import (
+    ENSEMBLE_PARTS,
+    GROUPS,
+    PART_ROLES,
+    PARTS,
+    VOCAL_PARENTS,
+)
 
 IDENTITIES = {
     "音乐家": ["作曲家", "改编者", "指挥家", "演奏家", "歌唱家", "歌手"],
-    "团体": ["乐团", "乐队"],
+    "团体": ["乐团", "乐队", "合唱团"],
     "机构": ["厂牌", "出版商"],
 }
 IDENTITY_ROLES = {
@@ -32,27 +39,70 @@ DERIVED_NAMES = {
     "歌手",
     *PERFORMANCE_ROLES,
     *GROUPS,
+    *VOCAL_PARENTS,
 }
+# Exactly one kind-level class per person, group and organization. The group classes are
+# handed out by the owner, never guessed from a title, a genre or a credit: one group can
+# be credited as several ensemble types at once, and none of them decides its class.
+KIND_MAX_CLASSES = {"person": "音乐家", "group": "团体", "organization": "机构"}
+# 合唱团 names both a group class and a 团体编制 performance part, and it is one node:
+# the part keeps coming from actual ensemble credits while the owner may also assign the
+# class by hand. That is why it counts as a manual name although it is derived too.
+GROUP_CLASSES = ("乐团", "乐队", "合唱团")
+MANUAL_NAMES = frozenset({*KIND_MAX_CLASSES.values(), *GROUP_CLASSES})
 
 
-def vocal_class_condition(classical: bool) -> str:
-    """Classify only actual vocal credits, using linked Works in the same scope."""
-    categories = (
-        "SELECT category FROM music_work_paths path JOIN music_profiles profile "
-        "ON profile.id=path.work_id AND profile.scope_id=path.scope_id "
-        "CROSS JOIN LATERAL jsonb_array_elements_text("
-        "COALESCE(profile.data->'music_classes','[]'::jsonb) "
-        "|| CASE WHEN COALESCE(profile.data->>'music_class','')<>'' THEN "
-        "jsonb_build_array(profile.data->>'music_class') ELSE '[]'::jsonb END) category "
-        "WHERE path.entity_id=credit.subject_id AND path.scope_id=credit.scope_id "
-    )
-    known_classical = f"EXISTS({categories} AND category='classical')"
+def max_class_options(kind: str) -> tuple[str, ...]:
+    """The classes a hand-classified object of `kind` may carry.
+
+    Classification tooling reads this to know that a group takes 团体 plus one group
+    class. The taxonomy tree stays the authority for validation, so an owner-added
+    class under 团体 behaves exactly like 乐团 and 乐队.
+    """
+    if kind == "group":
+        return (KIND_MAX_CLASSES[kind], *GROUP_CLASSES)
+    return (KIND_MAX_CLASSES[kind],)
+
+
+# The shipped library-wide read of a credit's work categories.
+VIEW_CATEGORIES = (
+    "SELECT category FROM music_work_paths path JOIN music_profiles profile "
+    "ON profile.id=path.work_id AND profile.scope_id=path.scope_id "
+    "CROSS JOIN LATERAL jsonb_array_elements_text("
+    "COALESCE(profile.data->'music_classes','[]'::jsonb) "
+    "||CASE WHEN COALESCE(profile.data->>'music_class','')<>'' THEN "
+    "jsonb_build_array(profile.data->>'music_class') ELSE '[]'::jsonb END) category "
+    "WHERE path.entity_id=credit.subject_id AND path.scope_id=credit.scope_id"
+)
+
+
+def vocal_class_condition(classical: bool, seeded: bool = False) -> str:
+    """Classify only actual vocal credits, using linked Works in the same scope.
+
+    `seeded` walks from the credit's own recording instead of reading the
+    library-wide `music_work_paths` view. Seeding wins when a caller asks about one
+    object (36 ms instead of 86 ms per profile) and loses when a caller filters the
+    whole library, where one materialized view pass costs 136 ms against 611 ms of
+    per-credit walks. The list filter therefore keeps the view.
+    """
+    if seeded:
+        categories = (
+            "SELECT category FROM (WITH RECURSIVE "
+            + music_graph.edges()
+            + ", "
+            + music_graph.one_reach("credit.subject_id", scope="credit.scope_id")
+            + " SELECT class.name AS category FROM reach "
+            + music_graph.reachable_works("reach", scope="credit.scope_id")
+            + " JOIN music_profiles profile ON profile.id=w.id AND profile.scope_id=w.scope_id "
+            + music_graph.classes_lateral("profile", "class")
+            + ") categories WHERE "
+        )
+    else:
+        categories = VIEW_CATEGORIES + " AND "
+    known_classical = f"EXISTS({categories}category='classical')"
     if classical:
         return known_classical
-    return (
-        f"(NOT {known_classical} OR EXISTS({categories} "
-        "AND category<>'classical' AND category<>''))"
-    )
+    return f"(NOT {known_classical} OR EXISTS({categories}category<>'classical' AND category<>''))"
 
 
 def identity_id(scope: UUID, name: str) -> UUID:
@@ -63,7 +113,7 @@ def identity_condition(scope: UUID, node_ids: list[UUID], alias: str = "o") -> s
     """Only fixed preset IDs have inferred meaning; arbitrary tag names do not."""
     selected = set(node_ids)
     conditions = []
-    for name, kind in (("音乐家", "person"), ("团体", "group"), ("机构", "organization")):
+    for kind, name in KIND_MAX_CLASSES.items():
         if identity_id(scope, name) in selected:
             conditions.append(f"{alias}.kind='{kind}'")
     for name, (role, subject_kind) in IDENTITY_ROLES.items():
@@ -80,13 +130,18 @@ def identity_condition(scope: UUID, node_ids: list[UUID], alias: str = "o") -> s
             )
     for name in PERFORMANCE_ROLES:
         if identity_id(scope, name) in selected:
+            # An ensemble credit only ever targets a group or an organization, so a
+            # 团体编制 part must not select a person that shares the value.
+            kind_clause = (
+                f" AND {alias}.kind IN ('group','organization')" if name in ENSEMBLE_PARTS else ""
+            )
             conditions.append(
                 "EXISTS(SELECT 1 FROM music_relations credit JOIN music_relation_details d "
                 "USING(subject_id,object_id,role) JOIN music_objects subject "
                 "ON subject.id=credit.subject_id AND subject.scope_id=credit.scope_id "
                 f"WHERE credit.object_id={alias}.id AND credit.scope_id={alias}.scope_id "
                 f"AND credit.role='{PART_ROLES[name]}' AND subject.kind IN ('recording','track') "
-                f"AND d.performance_role='{name}')"
+                f"AND d.performance_role='{name}'{kind_clause})"
             )
     return " OR ".join(conditions) or "false"
 
@@ -99,14 +154,14 @@ def identities(c: Connection, scope: UUID, item: dict[str, Any]) -> list[dict[st
     labels = assigned(c, scope, item["id"], "identity")
     for row in labels:
         row["derived"] = False
-    inferred = {{"person": "音乐家", "group": "团体", "organization": "机构"}[item["kind"]]}
+    inferred = {KIND_MAX_CLASSES[item["kind"]]}
     credits = c.execute(
         text(
             "SELECT credit.role,subject.kind,COALESCE(d.performance_role,'') AS part, "
             "CASE WHEN credit.role='singer' THEN "
-            + vocal_class_condition(True)
+            + vocal_class_condition(True, seeded=True)
             + " ELSE false END AS classical_voice, CASE WHEN credit.role='singer' THEN "
-            + vocal_class_condition(False)
+            + vocal_class_condition(False, seeded=True)
             + " ELSE false END AS other_voice "
             "FROM music_relations credit JOIN music_objects subject "
             "ON subject.id=credit.subject_id AND subject.scope_id=credit.scope_id "
@@ -189,24 +244,17 @@ WITH credits AS MATERIALIZED (
 def sections(
     c: Connection, scope: UUID, identifier: UUID, root_works: bool = False
 ) -> list[dict[str, Any]]:
-    items = "profile_items"
-    prefix = PROFILE_CTE
-    if root_works:
-        prefix = (
-            prefix.rstrip()
-            + """, grouped_items AS (
- SELECT DISTINCT p.work_id AS id,'work' AS section FROM music_work_paths p
- JOIN profile_items i ON i.id=p.entity_id WHERE p.scope_id=:s AND i.section='work'
- AND NOT EXISTS(SELECT 1 FROM music_relations r WHERE r.subject_id=p.work_id
- AND r.scope_id=:s AND r.role='parent_work')
- UNION SELECT id,section FROM profile_items WHERE section<>'work'
-) """
-        )
-        items = "grouped_items"
-    return [
+    result = [
         dict(row)
         for row in c.execute(
-            text(prefix + f"SELECT section,count(*) AS total FROM {items} GROUP BY section"),
+            text(
+                PROFILE_CTE + "SELECT section,count(*) AS total FROM profile_items GROUP BY section"
+            ),
             {"s": scope, "profile": identifier},
         ).mappings()
     ]
+    if root_works:
+        for row in result:
+            if row["section"] == "work":
+                row["total"] = len(music_list.authored_roots(c, scope, identifier))
+    return result

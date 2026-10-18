@@ -1,0 +1,5 @@
+请部署随附的 ShirOS Windows 桌面版。先确认安装目录、full/core 版本和 Microsoft Edge WebView2 Runtime；阅读同目录「使用说明书.md」。
+
+使用随附 ShirOS.exe，在新的临时数据目录执行 --smoke-test --data-dir ABSOLUTE_EMPTY_PATH，读取 smoke-result.json，确认空白资料库和功能检查通过后正常启动。
+
+已有资料保存在当前 Windows 用户的 ShirOS-Desktop 数据目录；更新沿用它，不重新初始化。连接 MCP 时另行按用户指定的客户端和权限配置。

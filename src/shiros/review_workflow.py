@@ -22,6 +22,7 @@ from shiros.intake import (
 )
 from shiros.memory_limits import MAX_MEMORY_CHARS
 from shiros.shared_memory import build_shared_memory
+from shiros.text_processing import text_processing
 from shiros.visibility import memory_visible, visible_memory
 
 
@@ -156,6 +157,7 @@ class ReviewWorkflow:
         )
         return self._candidate(connection, candidate.scope_id, candidate.id)
 
+    @text_processing
     def stage(self, scope: UUID, preview_id: UUID) -> MemoryCandidate:
         with self.engine.begin() as connection:
             lock_writes(connection)

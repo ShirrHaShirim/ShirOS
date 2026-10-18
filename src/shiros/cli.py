@@ -48,6 +48,9 @@ async def demo() -> None:
 
 
 def main() -> None:
+    from multiprocessing import freeze_support
+
+    freeze_support()
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8")

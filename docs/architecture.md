@@ -1,4 +1,4 @@
-# ShirOS Architecture — 0.7.18
+# ShirOS Architecture — 0.7.20
 
 本文件描述当前实现；长期方向见 [Project Charter](../PROJECT_CHARTER.md)，历史决策见 [ADR](adr/002-modular-monolith.md)。
 

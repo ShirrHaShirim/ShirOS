@@ -31,7 +31,8 @@ def test_album_roots_search_children_and_paginate_without_duplicates(
     nodes = run(s, "taxonomy-seed")["items"]
     rock = next(x["id"] for x in nodes if x["name"] == "前卫摇滚")
     author = run(s, "save", object={"kind": "person", "title": "Song Author"})["item"]
-    album = run(s, "save", object={"kind": "work", "title": "Album", "music_classes": ["rock"]})[
+    album = run(s, "save", object={"kind": "work", "title": "Album", "music_classes": ["rock"],
+                                   "relations": [{"object_id": author["id"], "role": "composer"}]})[
         "item"
     ]
     children = []
@@ -143,7 +144,7 @@ def test_album_roots_search_children_and_paginate_without_duplicates(
             x["title"] == query for x in run(s, "list", cross_library=True, query=query)["items"]
         )
 
-    # Song authorship can group the album in the Work column, but never creates
+    # Explicit album authorship groups its songs in the Work column, but never creates
     # Recording or Release entries for the composer.
     assert {
         x["section"]: x["total"]
@@ -154,7 +155,7 @@ def test_album_roots_search_children_and_paginate_without_duplicates(
     assert run(s, "list", kind="work", root_works=True, person_id=author["id"])["total"] == 1
     grouped = run(s, "list", profile_id=author["id"], profile_section="work", root_works=True)
     assert grouped["total"] == 1 and grouped["items"][0]["id"] == album["id"]
-    assert run(s, "list", profile_id=author["id"], profile_section="work")["total"] == 27
+    assert run(s, "list", profile_id=author["id"], profile_section="work")["total"] == 28
     other = service(db_engine, tmp_path / "other")
     assert run(other, "list", kind="work", root_works=True, query="Song")["total"] == 0
     with pytest.raises(ValueError, match="music.not_found"):
@@ -173,7 +174,8 @@ def test_album_roots_search_children_and_paginate_without_duplicates(
         "save",
         id=song["id"],
         revision=song["revision"],
-        object={"kind": "work", "title": song["title"]},
+        # Save patches, so dropping the parent link is stated as an explicit empty list.
+        object={"kind": "work", "title": song["title"], "relations": []},
     )
     assert run(s, "list", kind="work", root_works=True)["total"] == 3
     assert run(s, "list", kind="work", parent_work_id=album["id"])["total"] == 26

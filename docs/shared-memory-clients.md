@@ -1,4 +1,4 @@
-# Shared Memory Clients — 0.7.18
+# Shared Memory Clients — 0.7.20
 
 MCP 客户端通过同一 MemoryGateway 与领域服务访问 ShirOS。Profile 名称是本机独立身份配置，不证明某个外部产品已经连接。
 

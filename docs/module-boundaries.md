@@ -1,4 +1,4 @@
-# Module Boundaries — 0.7.18
+# Module Boundaries — 0.7.20
 
 依赖方向：协议适配器 → 绑定身份的服务 → 权限/隐私/审核 → 专用仓储。连接、审批权威与原件路径不直接开放给 Agent。
 

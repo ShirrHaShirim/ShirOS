@@ -14,6 +14,7 @@ from shiros.identity import DatabasePermissions, audit
 from shiros.intake import content_hash
 from shiros.memory_limits import MAX_MEMORY_CHARS
 from shiros.shared_memory import build_shared_memory
+from shiros.text_processing import text_processing
 from shiros.visibility import memory_visible
 
 
@@ -59,7 +60,6 @@ def _result(connection: Connection, candidate: UUID, request: UUID) -> dict[str,
 
 def proposal_status(engine: Engine, actor: UUID, scope: UUID, request_id: UUID) -> dict[str, str]:
     with engine.begin() as connection:
-        lock_writes(connection)
         DatabasePermissions(connection).require(actor, scope, "propose")
         candidate = connection.scalar(
             sql(
@@ -73,6 +73,7 @@ def proposal_status(engine: Engine, actor: UUID, scope: UUID, request_id: UUID) 
         return _result(connection, candidate, request_id)
 
 
+@text_processing
 def submit(
     engine: Engine,
     actor: UUID,

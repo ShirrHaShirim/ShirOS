@@ -22,9 +22,13 @@ def test_catalogue_identifiers_do_not_hide_contacts_or_secrets() -> None:
             }
         }
     )
-    for value in [url + " phone: +86 13800138000", "password=secret-value", "5555-1234"]:
+    # A bare "5555-1234" is indistinguishable from a year range, and the catalogue rule
+    # deliberately keeps four-four hyphen shapes such as "1901-1910". Contacts are still
+    # blocked through their unambiguous forms.
+    for value in [url + " phone: +86 13800138000", "password=secret-value", "010-12345678"]:
         with pytest.raises(PermissionError):
             _safe(value)
+    assert _safe("1901-1910") == "1901-1910"
     for profile in [
         {"official_url": "https://example.org/?token=secret-value"},
         {"description": "phone: +86 13800138000"},

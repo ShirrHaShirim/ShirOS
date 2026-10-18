@@ -177,7 +177,7 @@ def _valid_text(value: str, limit: int) -> bool:
 def create_server(gateway: MemoryGateway) -> MCPServer[Any]:
     server: MCPServer[Any] = _SafeMCPServer(
         "ShirOS",
-        version="0.7.18",
+        version="0.7.20",
         instructions=(
             "Shared personal memory with server-policy-reviewed proposals. "
             "Identity and scope are bound by the server. "
@@ -229,6 +229,9 @@ def create_server(gateway: MemoryGateway) -> MCPServer[Any]:
         list supports profile_id/profile_section, identity_id, work_id, recording_id and
         sort (newest/updated/title_asc/title_desc/date_asc/date_desc/rating_desc).
         root_works groups child Works under their top-level album/collection/Work.
+          Profile and person-filtered work roots require that person's explicit
+          authorship/publication credit on the displayed ancestor; an uncredited
+          parent collection never replaces their directly credited child Work.
         catalog-tree and catalog-categories expose shared virtual classical work categories;
         catalog-tree optionally filters composer_id, with actual work/collection counts only.
         catalog-candidates reads catalog_genre_ids without writing or guessing from titles.
@@ -255,6 +258,10 @@ def create_server(gateway: MemoryGateway) -> MCPServer[Any]:
         relation-context returns explicit work classes derived from proposed relations.
         review-export returns active reviews for an object; review-import-preview validates
         a JSON/CSV historical review file without persisting it.
+        merge-preview takes id (the surviving record) plus object_ids (records to absorb)
+        and returns a read-only plan: scope/kind/Work-form/musical-class/identity
+        compatibility, relation and track collision evidence, the transfer counts, and
+        the token merge-commit requires. Titles are never treated as identity evidence.
 
         payload supports id, query, kind, view (all/five-star/featured/frequent),
         status, tag_id, genre_id, untagged, offset and limit. Private music tags
@@ -278,13 +285,54 @@ def create_server(gateway: MemoryGateway) -> MCPServer[Any]:
         Actions: save, release-metadata, import-preview, import, review, review-history-add,
         review-import, review-delete, membership, listen, source,
         taxonomy-seed, taxonomy-save, taxonomy-delete, image-upload, image-remove, track-save,
-        recording-consolidate, track-promote, image-frame.
+        recording-consolidate, track-promote, image-frame, archive, unarchive,
+        merge-commit, delete.
         Taxonomy-delete requires id/revision and explicit user authorization;
         it hides one leaf classification while retaining links and history.
-        Existing objects require id and revision. Save uses object with kind/title,
-        with id/revision OUTSIDE object. Save replaces editable object fields: first
-        read detail and preserve all editable fields/relations; do not echo read-only
-        detail properties or existing tracks. Use track-save for existing tracks.
+        Existing objects require id and revision, with id/revision OUTSIDE object.
+        Save patches exactly the fields you send: an omitted field keeps its stored
+        value, an explicit empty string or null clears a legal field, and an omitted
+        relations, tag_ids, genre_ids or identity_ids list is preserved unchanged.
+        Sending kind is recommended and must match the stored kind when present; an
+        omitted kind is resolved from the stored record, and a record is never
+        reclassified. Save re-validates the merged record, so a patch cannot leave a
+        combination a full save would have rejected. Tracks are append-only and are
+        never replaced; use track-save for an existing track. Prefer release-metadata
+        for partial Release metadata edits.
+        merge-commit applies one previewed merge with id, object_ids, token, reason and
+        confirm=true, and is atomic: a missing, stale or unrelated token is rejected and
+        nothing is written. Replaying a committed token returns the recorded result
+        instead of merging twice. Only objects of the same kind and scope merge, and
+        equal Work form, musical class and real-world identity facts are required, so an
+        album/collection Work never absorbs an independent song Work. Relations, tracks,
+        tags, genres, identities, profile text, catalogue assignments and images move to
+        the survivor, and a superseded title becomes a searchable alias. Reviews,
+        favorite memberships and listening events are never copied or rewritten: the
+        survivor reads the whole merged lineage through an ordered projection, so no
+        scope-wide total double counts, a replayed external event still matches its
+        single original row, and an older favourite or review can never outrank a
+        genuinely newer one. The superseded ids are archived and keep an immutable
+        redirect, so detail on an old id opens the survivor and reports the mapping. A
+        track merges only with a track of its own Release, and colliding track positions
+        block the merge unless renumber_tracks=true appends them after the survivor's
+        existing tracks.
+        delete takes object_ids and reason with confirm=true and is a logical removal:
+        it writes a tombstone, keeps all history, and refuses any record that carries
+        reviews, favorite memberships, listening events, playback links or personal
+        notes, or that is still referenced by, or references, another live record.
+        Unlink or merge those first; archive them when you only need them out of view.
+        archive stays the reversible path and retains every id, relation and history
+        row; it requires a reason and rejects an explicit confirm=false.
+        archive is idempotent: source_revisions optionally pins each requested record's
+        revision (a mismatch returns music.revision_conflict), and retrying an archive
+        reports the ids in already_archived without advancing a revision twice.
+        unarchive takes object_ids, reason and confirm=true and restores a plainly
+        archived record under its own id, relations and history. An id superseded by a
+        merge or by a delete is refused with music.restore_requires_backup: a merged
+        source's credits now belong to the survivor, and a tombstone revoked its
+        visibility on purpose. Those come back only from the verified backup, and a
+        refused restore writes nothing. A merge itself is atomic, so a failed commit
+        changes nothing.
         For partial Release edits prefer release-metadata, which merges only supplied
         metadata fields and preserves title, relations, tracks, reviews and other profile data.
         Example payload: {"id":"<uuid>","revision":3,"metadata":{"medium":"Audio CD",

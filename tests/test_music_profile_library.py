@@ -54,9 +54,67 @@ def test_publisher_profile_lists_published_works_without_performance_credit(
     grouped = run(
         s, "list", profile_id=publisher["id"], profile_section="work", root_works=True
     )
-    assert [item["id"] for item in grouped["items"]] == [parent["id"]]
+    assert [item["id"] for item in grouped["items"]] == [work["id"]]
     assert run(s, "list", profile_id=publisher["id"], profile_section="recording")["total"] == 0
     assert run(s, "list", profile_id=publisher["id"], profile_section="release")["total"] == 0
+
+
+@pytest.mark.integration
+def test_profile_work_roots_require_credited_ancestors(db_engine: Engine, tmp_path: Path):
+    s = service(db_engine, tmp_path)
+    schubert = run(s, "save", object={"kind": "person", "title": "Schubert"})["item"]
+    zender = run(s, "save", object={"kind": "person", "title": "Zender"})["item"]
+    folder = run(s, "save", object={
+        "kind": "work", "title": "Schubert Vocal Works", "work_form": "folder",
+        "relations": [{"object_id": schubert["id"], "role": "composer"}],
+    })["item"]
+    works = []
+    for title in ("Winterreise Interpretation", "Other Interpretation"):
+        works.append(run(s, "save", object={
+            "kind": "work", "title": title,
+            "relations": [
+                {"object_id": folder["id"], "role": "parent_work"},
+                {"object_id": schubert["id"], "role": "composer"},
+                {"object_id": zender["id"], "role": "composer"},
+                {"object_id": zender["id"], "role": "arranger"},
+            ],
+        })["item"])
+    run(s, "save", object={
+        "kind": "work", "title": "Interpretation Movement",
+        "relations": [
+            {"object_id": works[0]["id"], "role": "parent_work"},
+            {"object_id": zender["id"], "role": "composer"},
+        ],
+    })
+    recording = run(s, "save", object={
+        "kind": "recording", "title": "Interpretation Performance",
+        "relations": [{"object_id": works[0]["id"], "role": "work"}],
+    })["item"]
+    # Deduplicate dual credits and descendants without claiming their collection.
+    filters = {"profile_id": zender["id"], "profile_section": "work", "root_works": True}
+    first = run(s, "list", **filters, sort="title_asc", limit=1)
+    last = run(s, "list", **filters, sort="title_asc", limit=1, offset=1)
+    assert first["total"] == last["total"] == 2
+    assert {item["id"] for item in first["items"] + last["items"]} == {
+        w["id"] for w in works
+    }
+    assert run(s, "profile-sections", id=zender["id"], root_works=True)["items"] == [
+        {"section": "work", "total": 2}
+    ]
+    assert run(s, "list", **filters, query="Winterreise")["items"][0]["id"] == works[0]["id"]
+    by_person = run(s, "list", kind="work", person_id=zender["id"], root_works=True)
+    assert {item["id"] for item in by_person["items"]} == {w["id"] for w in works}
+    # Schubert is credited on the collection, so it remains his root.
+    own = run(s, "list", profile_id=schubert["id"], profile_section="work", root_works=True)
+    assert [item["id"] for item in own["items"]] == [folder["id"]]
+    assert run(s, "list", kind="work", root_works=True)["items"][0]["id"] == folder["id"]
+    assert run(s, "list", **{**filters, "root_works": False})["total"] == 3
+    performances = run(s, "list", kind="recording", work_id=works[0]["id"])
+    assert [item["id"] for item in performances["items"]] == [recording["id"]]
+    assert run(s, "list", profile_id=zender["id"], profile_section="recording")["total"] == 0
+    other = service(db_engine, tmp_path / "other")
+    with pytest.raises(ValueError, match="music.not_found"):
+        run(other, "list", **filters)
 
 
 @pytest.mark.integration
@@ -189,7 +247,9 @@ def test_profile_sections_and_derived_roles_follow_relationships(db_engine: Engi
             "save",
             id=no_tracks["id"],
             revision=no_tracks["revision"],
-            object={"kind": "release", "title": "Removed all recordings"},
+            # Save patches: an omitted relation list is preserved, so removing the
+            # recordings has to be stated explicitly.
+            object={"kind": "release", "title": "Removed all recordings", "relations": []},
         )
     for section, title in [
         ("work", work["title"]),
@@ -206,7 +266,13 @@ def test_profile_sections_and_derived_roles_follow_relationships(db_engine: Engi
         "save",
         id=work["id"],
         revision=work["revision"],
-        object={"kind": "work", "title": work["title"], "music_classes": ["classical"]},
+        # Save patches, so removing the credit is stated as an explicit empty list.
+        object={
+            "kind": "work",
+            "title": work["title"],
+            "music_classes": ["classical"],
+            "relations": [],
+        },
     )
     assert {x["section"] for x in run(s, "profile-sections", id=person["id"])["items"]} == {
         "recording",

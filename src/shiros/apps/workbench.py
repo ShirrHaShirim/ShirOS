@@ -167,7 +167,7 @@ def create_workbench(
 
     app = FastAPI(
         title="ShirOS Workbench",
-        version="0.7.18",
+        version="0.7.20",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
@@ -195,7 +195,7 @@ def create_workbench(
 
     @app.get("/workbench-health")
     def health() -> dict[str, str]:
-        return {"service": "ShirOS Workbench", "stage": "local-workbench", "version": "0.7.18"}
+        return {"service": "ShirOS Workbench", "stage": "local-workbench", "version": "0.7.20"}
 
     @app.post("/ui-api/capture/{action}")
     def capture_manage(action: str, value: CaptureInput) -> JSONResponse:

@@ -87,6 +87,10 @@ class MemoryGateway:
             "track-promote",
             "image-frame",
             "recording-consolidate",
+            "archive",
+            "unarchive",
+            "merge-commit",
+            "delete",
         }:
             raise ValueError("music.invalid_action")
         service = MusicService(self.engine, self.actor, self.scope)
@@ -114,7 +118,7 @@ class MemoryGateway:
         can_manage_tags = self.can("tag_manage")
         return {
             "service": "ShirOS",
-            "version": "0.7.18",
+            "version": "0.7.20",
             "music_read": True,
             "music_write": self.can("music_write"),
             "knowledge_layers": ["L0", "L1", "L2"],

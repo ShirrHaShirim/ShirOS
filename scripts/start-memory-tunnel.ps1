@@ -5,7 +5,7 @@ $helper = Join-Path $root 'scripts/connect_memory_tunnel.py'
 if (-not (Test-Path -LiteralPath $pythonExe)) { throw 'Python environment is not installed.' }
 if (-not (Test-Path -LiteralPath $helper)) { throw 'Tunnel connect helper is missing.' }
 
-$tunnelId = 'tunnel_6ac52f8f597881919a45dfa07dde0b6e'
+$tunnelId = 'YOUR_TUNNEL_ID'
 $profileDir = Join-Path $env:APPDATA 'tunnel-client'
 New-Item -ItemType Directory -Force -Path $profileDir | Out-Null
 

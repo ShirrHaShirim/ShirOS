@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -79,6 +80,9 @@ class BackupManager:
                 "migration_revision": revision_value,
                 "server_version": server_version,
                 "sha256": digest,
+                "database_target": self._database_target(),
+                "created_at": datetime.now(UTC).isoformat(),
+                "archive_size": archive.stat().st_size,
             }
             with manifest_path.open("x", encoding="utf-8") as handle:
                 handle.write(json.dumps(manifest, sort_keys=True) + "\n")
@@ -86,7 +90,85 @@ class BackupManager:
             archive.unlink(missing_ok=True)
             manifest_path.unlink(missing_ok=True)
             raise
+        self.prune_backups()
         return archive
+
+    def prune_backups(self, root: Path | None = None) -> list[Path]:
+        """Keep the two newest PostgreSQL archives and remove older archive pairs."""
+        root = (root or self.output_root).resolve()
+        if not self.output_root.is_relative_to(root):
+            raise ValueError("Retention root must contain the backup directory")
+        archives = []
+        for path in root.rglob("*.dump"):
+            if path.is_symlink() or not path.resolve().is_relative_to(root):
+                continue
+            with path.open("rb") as handle:
+                if handle.read(5) == b"PGDMP":
+                    archives.append(path)
+        archives.sort(key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True)
+        removed = []
+        for archive in archives[2:]:
+            for path in (
+                archive,
+                archive.with_suffix(".json"),
+                archive.with_suffix(".dump.sha256"),
+            ):
+                if path.exists() and not path.is_symlink() and path.resolve().is_relative_to(root):
+                    path.unlink()
+            removed.append(archive)
+        return removed
+
+    def _database_target(self) -> dict[str, str | int | None]:
+        return {"host": self.url.host, "port": self.url.port or 5432, "database": self.url.database}
+
+    def _recent_backup(self, max_age_hours: float) -> Path | None:
+        cutoff = time.time() - max_age_hours * 3600
+        manifests = sorted(
+            self.output_root.glob("shiros-*.json"), key=lambda p: p.stat().st_mtime, reverse=True
+        )
+        for path in manifests:
+            if path.stat().st_mtime < cutoff:
+                continue
+            try:
+                manifest = _read_manifest(path)
+                if (
+                    manifest.get("format") != _FORMAT
+                    or manifest.get("migration_revision") != EXPECTED_REVISION
+                    or manifest.get("database_target") != self._database_target()
+                ):
+                    continue
+                archive = _checked_backup_path(path.with_suffix(".dump"), self.output_root, ".dump")
+                if archive.stat().st_mtime < cutoff or archive.stat().st_size == 0:
+                    continue
+                if _sha256(archive) == manifest.get("sha256"):
+                    return archive
+            except (OSError, ValueError):
+                continue
+        return None
+
+    def ensure_recent_backup(self, max_age_hours: float = 24) -> Path:
+        """Reuse a checked backup for explicit backup maintenance.
+
+        A separate session lock serializes backup creation across concurrent batches.
+        It does not acquire the application's global write lock or stop readers/writers.
+        Explicit create_backup() remains available before structural changes.
+        """
+        if not 0 < max_age_hours <= 168:
+            raise ValueError("Backup age must be greater than zero and at most 168 hours")
+        with psycopg.connect(
+            host=self.url.host,
+            port=self.url.port,
+            user=self.url.username,
+            password=self.url.password,
+            dbname=self.url.database,
+            connect_timeout=3,
+            autocommit=True,
+        ) as connection:
+            connection.execute("SELECT pg_advisory_lock(73194022)")
+            try:
+                return self._recent_backup(max_age_hours) or self.create_backup()
+            finally:
+                connection.execute("SELECT pg_advisory_unlock(73194022)")
 
     def restore(self, archive: Path, database_name: str) -> None:
         if len(database_name) > 63 or not _RESTORE_NAME.fullmatch(database_name):

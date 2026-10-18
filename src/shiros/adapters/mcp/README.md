@@ -1,6 +1,8 @@
-# MCP Boundary — 0.7.18
+# MCP Boundary — 0.7.20
 
 `create_server(gateway)` registers 22 tools. Gateway binds actor, scope and capabilities; tool registration does not grant permission to execute writes.
+
+Music 0.7.19 adds `music_query("merge-preview")` and `music_mutate("merge-commit" | "archive" | "unarchive" | "delete")`. Commits require the existing `music_write` capability, a current preview token and explicit confirmation. Save now patches supplied fields; omitted fields are preserved. Reviews, favourites and listening retain their original rows and resolve through the merged lineage. See [lifecycle contract](../../../../docs/music-entity-lifecycle.md).
 
 | Group | Tools | Contract |
 | --- | --- | --- |

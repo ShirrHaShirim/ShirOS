@@ -2,7 +2,9 @@
 
 **Personal Knowledge OS / Shared Memory Core** — 以 PostgreSQL 为权威存储、面向多 AI 客户端的个人知识基础设施。
 
-当前源码版本：**0.7.18**。Python ≥ 3.12 · FastAPI · SQLAlchemy Core · PostgreSQL 16 · pgvector · MCP。
+当前源码版本：**0.7.20**。Python ≥ 3.12 · FastAPI · SQLAlchemy Core · PostgreSQL 16 · pgvector · MCP。
+
+2026-10-19：导入、详情、聆听与跨库列表提速，图片编码移出写锁，长文本处理使用独立进程；聆听页重新排布，日常补图补数据不再逐次备份。见 [v0.7.20 工作报告](docs/v0.7.20-report.md)。
 
 记忆、证据、音乐档案与修订由系统持有；模型通过受权限约束的接口读取和提交候选。客户端、模型和界面可以替换，稳定对象 ID、来源与历史持续保留。
 
@@ -17,6 +19,8 @@
 | Workbench | 本机网页工作台、中英文界面、受保护图片读取、嵌套音乐浏览 |
 | MCP | 22 个工具；stdio 与受认证的本机 Streamable HTTP，服务端绑定身份和 scope |
 | Windows Desktop | pywebview / PyInstaller / Inno Setup；full/core 功能模式与独立数据目录 |
+
+0.7.20 继续改进图遍历和快照复用：整库副本导入 100 条新发行由 53.9 秒降至 2.8 秒。图片编码移出写锁，导入预览与状态查询可在写入期间返回；精选、常听先取集合再筛选。
 
 0.7.18 使用带独立封面的嵌套作品集。完整覆盖作品的录音才关联该作品；Work → Recording → Release 保留临时曲目范围并提供“显示全部”。该范围只影响浏览，不裁剪权威详情和导出。录音的作品入口支持专辑作品与实际演奏歌曲。见 [音乐模型](docs/music-library.md) 与 [现行规则](docs/music-entry-rules.md)。
 

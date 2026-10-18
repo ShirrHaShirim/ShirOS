@@ -5,6 +5,7 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
+from shiros.domains import music_graph
 from shiros.domains.music_identity_catalogue import PART_CLASSES as PART_CLASSES
 
 MusicClass = Literal[
@@ -23,20 +24,28 @@ CLASSES = {
 
 
 def effective(c: Connection, scope: UUID, identifiers: list[UUID]) -> set[str]:
+    """Classes declared by the works reachable from `identifiers`.
+
+    The walk is seeded at the requested ids instead of reading the library-wide
+    `music_work_paths` view, which a recursive view cannot push a predicate into.
+    Edge set and end-point requirements are unchanged. This runs up to three times
+    per write, so the saved scan is what keeps a save responsive.
+    """
     if not identifiers:
         return set()
     return {
         row[0]
         for row in c.execute(
             text(
-                "SELECT DISTINCT category FROM music_work_paths path "
-                "JOIN music_profiles p ON p.id=path.work_id AND p.scope_id=path.scope_id "
-                "CROSS JOIN LATERAL jsonb_array_elements_text("
-                "COALESCE(p.data->'music_classes','[]'::jsonb) "
-                "|| CASE WHEN COALESCE(p.data->>'music_class','')<>'' THEN "
-                "jsonb_build_array(p.data->>'music_class') ELSE '[]'::jsonb END) category "
-                "WHERE path.scope_id=:s AND path.entity_id=ANY(:ids) "
-                "AND category<>''"
+                "WITH RECURSIVE "
+                + music_graph.edges()
+                + ", "
+                + music_graph.one_reach("id FROM unnest(CAST(:ids AS uuid[])) AS id")
+                + " SELECT DISTINCT category FROM reach "
+                + music_graph.reachable_works("reach")
+                + " JOIN music_profiles p ON p.id=w.id AND p.scope_id=w.scope_id "
+                + music_graph.classes_lateral("p", "category")
+                + " WHERE category<>''"
             ),
             {"s": scope, "ids": identifiers},
         )

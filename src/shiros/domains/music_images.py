@@ -26,7 +26,7 @@ def normalize(encoded: str) -> tuple[bytes, int, int]:
                 result = ImageOps.exif_transpose(image).convert("RGBA")
                 result.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
                 output = io.BytesIO()
-                result.save(output, format="WEBP", quality=90, method=4)
+                result.save(output, format="WEBP", quality=90, method=1)
                 return output.getvalue(), result.width, result.height
     except (
         ValueError,

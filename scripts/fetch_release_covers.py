@@ -81,7 +81,7 @@ def main():
         request = Request(
             url,
             headers={
-                "User-Agent": "ShirOS/0.7.18 personal catalogue artwork lookup",
+                "User-Agent": "ShirOS/0.7.20 personal catalogue artwork lookup",
                 "Referer": "https://music.douban.com/",
             },
         )
