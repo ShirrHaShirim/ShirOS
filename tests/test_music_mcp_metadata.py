@@ -92,7 +92,8 @@ async def test_mcp_release_metadata_merges_and_reports_invalid_inputs(
     assert not response.is_error and "error" not in response.structured_content
     updated = (await gateway.music_query("detail", {"id": initial["id"]}))["item"]
     assert updated["barcode"] == "4011790409825" and updated["medium"] == "Audio CD"
-    assert updated["status"] == "listened" and updated["rating"] == 4
+    assert updated["status"] == "listened" and updated["rating"] is None
+    assert updated["legacy_rating"] == 4
     for key in ("relations", "tracks", "aliases", "source_notes", "recording_ids"):
         assert updated[key] == initial[key]
     assert updated["revision"] == initial["revision"] + 1

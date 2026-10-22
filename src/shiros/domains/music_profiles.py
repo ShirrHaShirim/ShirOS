@@ -230,7 +230,7 @@ WITH credits AS MATERIALIZED (
  WHERE subject.kind='release'
  UNION SELECT track.release_id FROM performed p JOIN music_relations contents
  ON contents.object_id=p.id AND contents.scope_id=:s AND contents.role='recording'
- JOIN music_tracks track ON track.id=contents.subject_id AND track.scope_id=:s
+ JOIN music_tracks track ON track.id=contents.subject_id AND track.scope_id=:s AND track.active
 ), profile_items AS (
  SELECT id,'work' AS section FROM authored
  UNION SELECT id,'recording' FROM performed

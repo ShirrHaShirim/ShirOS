@@ -400,7 +400,8 @@ def _positions(c: Connection, scope: UUID, release: UUID) -> set[tuple[int, int]
         (int(row["disc"]), int(row["position"]))
         for row in _rows(
             c,
-            "SELECT disc,position FROM music_tracks WHERE scope_id=:s AND release_id=:id",
+            "SELECT disc,position FROM music_tracks "
+            "WHERE scope_id=:s AND release_id=:id AND active",
             s=scope,
             id=release,
         )
@@ -410,7 +411,7 @@ def _positions(c: Connection, scope: UUID, release: UUID) -> set[tuple[int, int]
 def _tracks(c: Connection, scope: UUID, release: UUID) -> list[dict[str, Any]]:
     return _rows(
         c,
-        "SELECT id,disc,position FROM music_tracks WHERE scope_id=:s AND release_id=:id "
+        "SELECT id,disc,position FROM music_tracks WHERE scope_id=:s AND release_id=:id AND active "
         "ORDER BY disc,position",
         s=scope,
         id=release,

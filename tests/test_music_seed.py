@@ -145,12 +145,13 @@ def test_catalogue_only_seed_omits_owner_reviews_state_and_links(
     )["item"]
     release = run(
         original,
-        "review",
+        "review-history-add",
         id=str(release["id"]),
         revision=release["revision"],
         rating=6,
         rating_max=7,
         comment="Synthetic private review",
+        historical_date="2026-01-01",
     )["item"]
     release = run(
         original,

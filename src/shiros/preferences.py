@@ -8,7 +8,7 @@ from sqlalchemy import Engine, text
 
 from shiros.identity import DatabasePermissions
 
-Theme = Literal["white", "ivory", "forest", "lapis", "plum", "graphite"]
+Theme = Literal["white", "graphite", "neumorphic"]
 
 
 class ThemeRequest(BaseModel):
@@ -33,4 +33,4 @@ def preference(
             text("SELECT theme FROM workspace_preferences WHERE scope_id=:s AND actor_id=:a"),
             {"s": scope, "a": actor},
         )
-        return {"theme": saved or "ivory", "saved": saved is not None}
+        return {"theme": saved or "white", "saved": saved is not None}

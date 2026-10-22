@@ -38,7 +38,7 @@
         menu.hidden=false;input.setAttribute('aria-expanded','true');
       }catch(error){if(error.name!=='AbortError'&&current===generation)onError(error);}
     }
-    function queue(){lastValue=input.value;cancel();invalidate();syncClear();if(composing)return;timer=setTimeout(()=>{timer=null;changed().catch(onError);suggestions();},180);}
+    function queue(){lastValue=input.value;cancel();invalidate();syncClear();if(composing)return;timer=setTimeout(()=>{timer=null;changed().catch(onError);suggestions();},400);}
     input.addEventListener('input',queue);
     input.addEventListener('compositionstart',()=>{composing=true;cancel();invalidate();});
     input.addEventListener('compositionend',()=>{composing=false;queue();});

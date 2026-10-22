@@ -32,6 +32,9 @@ CLIENTS = (
     "deepseek-harness",
     "antigravity",
     "gemini-desktop",
+    "claude-desktop",
+    "zcode",
+    "mcode",
 )
 
 
@@ -46,6 +49,9 @@ class ClientProfile(BaseModel):
         "deepseek-harness",
         "antigravity",
         "gemini-desktop",
+        "claude-desktop",
+        "zcode",
+        "mcode",
     ]
     actor: UUID
     scope: UUID
@@ -136,9 +142,16 @@ def init_client(engine: Engine, identity: LocalIdentity, scope: UUID, client: st
 
 
 def music_access(
-    engine: Engine, identity: LocalIdentity, profile: ClientProfile, *, enabled: bool
+    engine: Engine,
+    identity: LocalIdentity,
+    profile: ClientProfile,
+    *,
+    enabled: bool,
+    capability: str = "music_write",
 ) -> None:
     """Owner-only, scoped capability; never promotes a client to owner/reviewer."""
+    if capability not in {"music_write", "art_write"}:
+        raise ValueError("profile.invalid_capability")
     with engine.begin() as connection:
         lock_writes(connection)
         owner = identity.current(connection)
@@ -154,17 +167,17 @@ def music_access(
             connection.execute(
                 text(
                     "INSERT INTO client_capability_grants(actor_id,scope_id,capability,granted_by) "
-                    "VALUES (:a,:s,'music_write',:owner) ON CONFLICT DO NOTHING"
+                    "VALUES (:a,:s,:capability,:owner) ON CONFLICT DO NOTHING"
                 ),
-                {"a": profile.actor, "s": profile.scope, "owner": owner},
+                {"a": profile.actor, "s": profile.scope, "owner": owner, "capability": capability},
             )
         else:
             connection.execute(
                 text(
                     "DELETE FROM client_capability_grants WHERE actor_id=:a AND scope_id=:s "
-                    "AND capability='music_write'"
+                    "AND capability=:capability"
                 ),
-                {"a": profile.actor, "s": profile.scope},
+                {"a": profile.actor, "s": profile.scope, "capability": capability},
             )
         audit(connection, owner, profile.scope, profile.actor, "grant" if enabled else "revoke")
 
@@ -172,10 +185,21 @@ def music_access(
 def main() -> None:
     parser = argparse.ArgumentParser(description="ShirOS shared memory bridge")
     parser.add_argument(
-        "command", choices=("init", "serve", "status", "revoke", "query", "access", "music-access")
+        "command",
+        choices=(
+            "init",
+            "serve",
+            "status",
+            "revoke",
+            "query",
+            "access",
+            "music-access",
+            "art-access",
+        ),
     )
     parser.add_argument("--mode", choices=("reader", "proposer", "editor"))
     parser.add_argument("--music", choices=("enabled", "disabled"))
+    parser.add_argument("--art", choices=("enabled", "disabled"))
     parser.add_argument("--client", choices=CLIENTS, required=True)
     parser.add_argument("--scope", type=UUID)
     parser.add_argument("--transport", choices=("stdio", "http"), default="stdio")
@@ -194,6 +218,14 @@ def main() -> None:
         )
         if profile.client != args.client or len(profile.token.get_secret_value()) != 43:
             raise ValueError("profile.invalid")
+        if args.command == "art-access":
+            if args.art is None:
+                raise ValueError("art_access.mode_required")
+            music_access(
+                engine, identity, profile, enabled=args.art == "enabled", capability="art_write"
+            )
+            print("Client art writing: " + args.art + ". Music and memory rights unchanged.")
+            return
         if args.command == "music-access":
             if args.music is None:
                 raise ValueError("music_access.mode_required")

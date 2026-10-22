@@ -122,8 +122,14 @@ def test_music_relations_reviews_memberships_and_history(db_engine: Engine, tmp_
     assert s.run("list", MusicRequest(tag_id=tag["id"]))["total"] == 1
     identifier = item["id"]
     item = s.run(
-        "review",
-        MusicRequest(id=identifier, revision=item["revision"], rating=5, comment="合成五星"),
+        "review-history-add",
+        MusicRequest(
+            id=identifier,
+            revision=item["revision"],
+            rating=5,
+            comment="合成五星",
+            historical_date="2026-01-01",
+        ),
     )["item"]
     item = s.run(
         "membership",
@@ -136,14 +142,20 @@ def test_music_relations_reviews_memberships_and_history(db_engine: Engine, tmp_
     )["item"]
     assert s.run("list", MusicRequest(view="featured"))["total"] == 1
     previous = item["revision"]
-    item = s.run("review", MusicRequest(id=identifier, revision=previous, rating=3))["item"]
+    item = s.run(
+        "review-history-add",
+        MusicRequest(id=identifier, revision=previous, rating=3, historical_date="2026-01-02"),
+    )["item"]
     assert s.run("list", MusicRequest(view="featured"))["total"] == 1
     assert s.run("list", MusicRequest(view="five-star"))["total"] == 0
     assert s.run("list", MusicRequest(view="frequent"))["total"] == 1
     assert len(item["reviews"]) == 2
     assert all(m["active"] for m in item["memberships"])
     with pytest.raises(ValueError, match="revision_conflict"):
-        s.run("review", MusicRequest(id=identifier, revision=previous, rating=4))
+        s.run(
+            "review-history-add",
+            MusicRequest(id=identifier, revision=previous, rating=4, historical_date="2026-01-03"),
+        )
     exported = s.run("export", MusicRequest())["tables"]
     assert len(exported["music_objects"]) == 6
     assert len(exported["music_reviews"]) == 2
@@ -168,6 +180,7 @@ def test_music_import_all_states_idempotence_and_manual_override(
             "status": status,
             "rating": None if n == 0 else 5,
             "comment": "合成短评",
+            "marked_at": "2025-01-01",
         }
         for n, status in enumerate(["想听", "在听", "听过"])
     ]
@@ -180,13 +193,19 @@ def test_music_import_all_states_idempotence_and_manual_override(
     assert s.run("stats", MusicRequest())["listening"]["events"] == 0
     item = s.run("list", MusicRequest(status="listened"))["items"][0]
     item = s.run(
-        "review",
-        MusicRequest(id=item["id"], revision=item["revision"], rating=2, comment="手动判断"),
+        "review-history-add",
+        MusicRequest(
+            id=item["id"],
+            revision=item["revision"],
+            rating=2,
+            comment="手动判断",
+            historical_date="2026-01-01",
+        ),
     )["item"]
     rows[2]["rating"] = 4
     assert s.run("import", MusicRequest(content=json.dumps(rows), format="json"))["updated"] == 1
     item = s.run("detail", MusicRequest(id=item["id"]))["item"]
-    assert item["rating"] == 2 and item["douban_rating"] == 4
+    assert item["rating"] is None and item["legacy_rating"] == 2 and item["douban_rating"] == 4
     with pytest.raises(ValueError):
         s.run("import", MusicRequest(content=json.dumps(rows + [{"title": "坏行"}]), format="json"))
     assert s.run("list", MusicRequest())["total"] == 3
@@ -264,9 +283,10 @@ async def test_music_listening_sources_and_mcp(db_engine: Engine, tmp_path: Path
     assert (await gateway.music_query("list", {}))["total"] == 1
     with pytest.raises(ValueError):
         await gateway.music_query("save", {"object": {"title": "绕过只读"}})
+    recording = s.run("detail", MusicRequest(id=item["recording_ids"][0]))["item"]
     assert (
         await gateway.music_mutate(
-            "review", {"id": str(identifier), "revision": item["revision"], "rating": 5}
+            "review", {"id": str(recording["id"]), "revision": recording["revision"], "rating": 5}
         )
     )["item"]["rating"] == 5
 

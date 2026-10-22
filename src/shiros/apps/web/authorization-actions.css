@@ -1,0 +1,10 @@
+.capture-grant-info { flex:1;min-width:0; }
+.capture-grant-actions { display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;flex-shrink:0; }
+.capture-grant .capture-revoke { border:0;background:transparent;color:var(--muted);padding:7px 5px;font:inherit;font-size:11px;cursor:pointer; }
+.capture-grant .capture-revoke:hover { color:var(--danger); }
+.capture-delete-dialog { max-width:420px; }
+.capture-delete-dialog h2 { margin:0 0 20px;font-size:19px; }
+.capture-delete-dialog strong { display:block;font-size:13px;overflow-wrap:anywhere; }
+.capture-delete-dialog p { font-size:12px;line-height:1.8; }
+.capture-delete-controls { display:flex;justify-content:flex-end;gap:10px;margin-top:24px; }
+@media(max-width:600px) { .capture-grant { align-items:flex-start;flex-direction:column; }.capture-grant-actions { width:100%; }.capture-delete-dialog { padding:20px; } }

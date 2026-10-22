@@ -68,8 +68,6 @@ def test_recording_release_lookup_unions_direct_and_track_links_without_duplicat
     )
 
 
-
-
 @pytest.mark.integration
 def test_child_order_prefers_parent_album_then_numeric_work_number(
     db_engine: Engine, tmp_path: Path
@@ -420,7 +418,11 @@ def test_promote_one_track_keeps_ids_history_scope_and_no_mass_split(
         child["id"],
         parent["id"],
     }
-    assert run(s, "detail", id=release["id"])["item"]["tracks"] == release["tracks"]
+    after_tracks = run(s, "detail", id=release["id"])["item"]["tracks"]
+    assert [{k: v for k, v in row.items() if k != "revision"} for row in after_tracks] == [
+        {k: v for k, v in row.items() if k != "revision"} for row in release["tracks"]
+    ]
+    assert after_tracks[0]["revision"] == release["tracks"][0]["revision"] + 1
     assert run(s, "detail", id=parent["id"])["item"]["reviews"] == parent["reviews"]
     assert (
         run(s, "detail", id=release["tracks"][1]["id"])["item"]["relations"][0]["object_id"]

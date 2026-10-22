@@ -138,6 +138,7 @@ def main() -> None:
     tray_ready = threading.Event()
     write_lock = threading.Lock()
     view_state = "starting"
+    page_version = None
 
     # Persistent WebView state can include session storage; restrict it like the
     # existing owner-only browser capability directory, never like public assets.
@@ -250,7 +251,14 @@ def main() -> None:
         drag_window(window)
 
     def record(state: str) -> None:
-        nonlocal view_state
+        nonlocal view_state, page_version
+        if state == "loaded":
+            try:
+                page_version = window.evaluate_js(
+                    "document.querySelector('meta[name=shiros-version]')?.content || null"
+                )
+            except Exception:
+                pass
         with write_lock:
             view_state = state
             temporary = STATUS.with_suffix(".tmp")
@@ -263,6 +271,7 @@ def main() -> None:
                         "background_mode": background,
                         "fullscreen": fullscreen,
                         "tray_ready": tray_ready.is_set(),
+                        "page_version": page_version,
                     }
                 ),
                 encoding="utf-8",

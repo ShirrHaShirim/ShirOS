@@ -58,6 +58,17 @@ def test_theme_survives_new_session_port_and_scope(db_engine: Engine, tmp_path: 
     assert reopened.post(
         "/ui-api/preferences/theme", json={}, headers={"X-Shiros-Token": "b" * 43},
     ).json()["theme"] == "white"
+    assert reopened.post(
+        "/ui-api/preferences/theme", json={"theme": "neumorphic"},
+        headers={"X-Shiros-Token": "b" * 43},
+    ).json()["theme"] == "neumorphic"
+    assert reopened.post(
+        "/ui-api/preferences/theme", json={}, headers={"X-Shiros-Token": "b" * 43},
+    ).json()["theme"] == "neumorphic"
+    assert reopened.post(
+        "/ui-api/preferences/theme", json={"theme": "ivory"},
+        headers={"X-Shiros-Token": "b" * 43},
+    ).status_code == 422
     other, other_scope = setup(db_engine, tmp_path)
     assert (
         preference(db_engine, actor_of(other, db_engine), other_scope, ThemeRequest())["saved"]

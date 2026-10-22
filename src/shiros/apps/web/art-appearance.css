@@ -1,0 +1,134 @@
+/* Appearance and the first Art Library browser refinements. */
+:root[data-theme=graphite] {
+  --canvas:#141414; --paper:#1c1c1c; --soft:#242424; --ink:#f2f2f2;
+  --muted:#aaa; --line:#383838; --accent:#eee; --accent-dark:#ccc;
+  --accent-soft:#303030; --sidebar:#181818; --sidebar-ink:#d2d2d2;
+  --cover-a:#424242; --cover-b:#777; --danger:#ee9696;
+}
+:root[data-theme=neumorphic] {
+  color-scheme:light;
+  --canvas:#f0f1f3; --paper:#f0f1f3; --soft:#e9eaed; --ink:#242629;
+  --muted:#62666c; --line:#d9dce1; --accent:#25272b; --accent-dark:#08090a;
+  --accent-soft:#e3e5e9; --sidebar:#f0f1f3; --sidebar-ink:#52565c;
+  --cover-a:#e1e3e7; --cover-b:#bfc3cb; --danger:#aa3c43;
+  --radius:18px; --shadow:7px 7px 17px #cdd0d8,-7px -7px 17px #fff;
+  --neu-small:3px 3px 7px #ced1d8,-3px -3px 7px #fff;
+  --neu-inset:inset 3px 3px 7px #d0d3da,inset -3px -3px 7px #fff;
+}
+html[data-theme=graphite] body, html[data-theme=neumorphic] body { background:var(--canvas); }
+[data-palette=graphite] .theme-swatch { background:linear-gradient(90deg,#181818 66%,#eee 66%); }
+[data-palette=neumorphic] .theme-swatch {
+  background:#f0f1f3; border-radius:10px;
+  box-shadow:inset 3px 3px 7px #cdd0d8,inset -3px -3px 7px #fff;
+}
+button:focus:not(:focus-visible), summary:focus:not(:focus-visible) { outline:none; }
+button:focus-visible, summary:focus-visible { outline:2px solid var(--ink); outline-offset:3px; }
+
+/* One stable grid; sorting lives in a compact, light-dismiss popover. */
+.music-sort-trigger, #music-classifications-toggle { flex-shrink:0; }
+.music-toolbar .music-sort-trigger { width:38px; height:36px; padding:8px; display:grid; place-items:center; }
+.music-sort-trigger svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; }
+.music-sort-popover {
+  position:fixed; margin:0; inset:auto; width:216px; max-height:calc(100dvh - 32px);
+  padding:8px; border:1px solid var(--line); border-radius:14px;
+  background:var(--paper); color:var(--ink); box-shadow:0 12px 36px #0002; overflow:auto;
+}
+.music-sort-popover h3 { font-size:12px; margin:8px 10px; color:var(--muted); }
+.music-sort-choice {
+  display:flex; gap:12px; align-items:center; width:100%; padding:10px;
+  border:0; border-radius:8px; color:var(--ink); background:transparent;
+  font:inherit; font-size:12px; text-align:left; cursor:pointer;
+}
+.music-sort-choice[aria-checked=true], .music-sort-choice:hover { background:var(--accent-soft); }
+.music-sort-choice span:last-child { margin-left:auto; }
+.music-toolbar #music-sort { display:none; }
+#music-view .music-portrait-grid {
+  grid-template-columns:repeat(auto-fill,minmax(132px,160px));
+  gap:20px; align-content:start; align-items:start;
+}
+.music-portrait-grid .music-card { width:100%; margin:0; text-align:center; padding:10px; }
+.music-portrait-grid .music-cover { max-width:132px; margin:0 auto; }
+.music-portrait-grid .music-card-copy { min-width:0; width:100%; }
+.music-portrait-grid .music-card strong { line-height:1.6; }
+.music-classifications[hidden] { display:none!important; }
+#music-view .music-library-body.music-classifications-collapsed { grid-template-columns:minmax(0,1fr)!important; }
+.music-classifications .classification-tree>.taxonomy-help {
+  display:block; margin:8px 0 4px; padding:9px 10px; text-align:left;
+  font-size:11px; line-height:1.6; background:var(--soft); border-radius:8px;
+}
+.music-classifications details { min-width:0; }
+.music-classifications summary { padding:5px 2px; }
+.music-classifications .music-month-range { margin:9px 0 0; gap:10px; }
+.music-classifications .music-month-range>span { font-size:10px; }
+.music-classifications .music-month-range input { box-sizing:border-box; }
+.music-classifications details[data-filter-empty=true] { display:none; }
+
+/* The hero and its cards share the same scroll container. */
+.music-layout>.music-browser-scroll { overflow:auto; overscroll-behavior:contain; }
+.music-browser-scroll>#music-grid { overflow:visible; flex:0 0 auto; }
+.music-browser-scroll>.music-profile-page, .music-browser-scroll>.music-browse-heading { flex-shrink:0; }
+.music-browser-scroll>.music-release-page { overflow:visible; }
+.music-detail-primary-actions { padding:12px 0; margin:12px 0; border-block:1px solid var(--line); }
+.music-detail-primary-actions button:first-child { background:var(--accent); color:var(--paper); }
+.music-detail .music-lifecycle { margin-top:20px; padding:0; background:transparent; border:0; }
+.music-detail .music-lifecycle>summary { padding:12px 0; cursor:pointer; font-size:12px; color:var(--muted); }
+.music-detail .music-lifecycle-note { margin:4px 0 12px; font-size:11px; }
+.music-lifecycle-actions { display:flex; flex-wrap:wrap; gap:8px; padding-bottom:8px; }
+
+/* White-led soft surfaces. Artwork itself is never filtered or recolored. */
+.music-recording-ratings { margin:18px 0; padding:14px 0; border-block:1px solid var(--line); }
+.music-recording-ratings>summary { cursor:pointer; font-size:12px; color:var(--muted); }
+.music-recording-ratings>h3 { margin:0 0 8px; font-size:12px; }
+.music-recording-rating-list { display:grid; gap:10px; margin-top:12px; }
+.music-recording-rating-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
+.music-rating-recording-link { flex:1; min-width:120px; text-align:left; border:0; background:none; color:var(--ink); font:inherit; font-size:12px; padding:4px 0; }
+.music-track-editor { padding:14px 0; margin:16px 0; border-block:1px solid var(--line); }
+.music-track-editor-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.music-track-editor-heading h3 { margin:0; font-size:13px; }
+.music-track-editor-list { display:grid; gap:4px; margin-top:12px; max-height:360px; overflow:auto; }
+.music-track-editor-row { display:flex; gap:12px; align-items:center; padding:10px 4px; border-bottom:1px solid var(--line); }
+.music-track-editor-row>div:first-child { flex:1; min-width:0; }
+.music-track-editor-row small { display:block; color:var(--muted); font-size:10px; margin-bottom:4px; }
+.music-track-editor-row span { font-size:12px; overflow-wrap:anywhere; }
+.music-track-editor-actions { display:flex; gap:6px; flex-shrink:0; }
+.music-track-editor-actions button { font-size:11px; padding:6px 9px; }
+.music-track-remove { color:var(--danger); }
+html[data-theme=neumorphic] .sidebar { border:0; padding-inline:18px; }
+html[data-theme=neumorphic] .brand { font-family:var(--ui-font); font-weight:650; letter-spacing:-.04em; }
+html[data-theme=neumorphic] .topbar { border-bottom:0; }
+html[data-theme=neumorphic] .page-heading h1 { font-family:var(--ui-font); font-weight:600; letter-spacing:-.035em; }
+html[data-theme=neumorphic] :is(.music-layout>div,.music-classifications,.list-panel,.detail-panel,.import-form,.preview-panel,.music-listening-card,.music-listening-metric) {
+  border:1px solid #ffffff70; border-radius:22px; background:var(--paper); box-shadow:var(--shadow)!important;
+}
+html[data-theme=neumorphic] .music-library-body { gap:24px; padding:10px; margin-inline:-10px; }
+html[data-theme=neumorphic] .music-layout { gap:0!important; }
+html[data-theme=neumorphic] .music-detail-open .music-layout { gap:24px!important; }
+html[data-theme=neumorphic] :is(.secondary-button,.music-cycle-control,.music-actions button,.music-lifecycle-actions button,.music-profile-tabs button,.theme-choices button,.lang-button) {
+  background:var(--paper); color:var(--ink); border:1px solid #ffffff80;
+  border-radius:12px; box-shadow:var(--neu-small); transform:none;
+}
+html[data-theme=neumorphic] :is(.secondary-button,.music-cycle-control,.music-actions button,.music-profile-tabs button):active,
+html[data-theme=neumorphic] :is(.nav-item.active,.music-tabs button.active,.tree-filter.selected,.music-profile-tabs button.active) {
+  background:var(--paper); color:var(--ink); box-shadow:var(--neu-inset); border-color:transparent;
+}
+html[data-theme=neumorphic] .nav-item { border-radius:14px; }
+html[data-theme=neumorphic] .music-tabs { border:0; gap:12px; padding:6px 0 12px; }
+html[data-theme=neumorphic] .music-tabs button { border-radius:12px; padding:11px 18px; }
+html[data-theme=neumorphic] :is(.searchbox,.music-field input,.music-field textarea,.music-field select,.music-month-range input,.text-input) {
+  background:var(--paper); border:1px solid transparent; border-radius:12px; box-shadow:var(--neu-inset);
+}
+html[data-theme=neumorphic] .music-toolbar .searchbox { padding-block:3px; }
+html[data-theme=neumorphic] .music-card { padding:12px; border-radius:18px; }
+html[data-theme=neumorphic] .music-card:hover { background:var(--paper); border-color:#ffffff80; box-shadow:var(--neu-small); }
+html[data-theme=neumorphic] .music-card.selected { background:var(--paper); box-shadow:var(--neu-inset); border-color:transparent; }
+html[data-theme=neumorphic] .music-cover { box-shadow:var(--neu-small); border:3px solid var(--paper); box-sizing:border-box; }
+html[data-theme=neumorphic] :is(.music-dialog,.desktop-settings-dialog,.music-sort-popover) { border-radius:22px; background:var(--paper); }
+html[data-theme=neumorphic] .music-detail-primary-actions button:first-child { background:var(--ink); color:#fff; box-shadow:3px 3px 8px #cdd0d8; }
+html[data-theme=neumorphic] .theme-choices button[aria-checked=true] { outline-color:var(--ink); box-shadow:var(--neu-inset); }
+@media(max-width:600px) {
+  #music-view .music-portrait-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  html[data-theme=neumorphic] .music-library-body { gap:16px; }
+  html[data-theme=neumorphic] .music-detail-open .music-layout { gap:12px!important; }
+  .theme-choices { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .theme-choices button { padding:10px; }
+}

@@ -49,12 +49,23 @@ def _result(connection: Connection, candidate: UUID, request: UUID) -> dict[str,
             {"id": row["target_memory_id"], "s": row["scope_id"]},
         )
         invisible = invisible or target is None or not memory_visible(connection, target)
+    # The resulting memory id lets the proposer organize its own approved memory.
+    memory_id = ""
+    if row["memory_revision_id"] and not invisible:
+        memory_id = str(
+            connection.scalar(
+                sql("SELECT memory_id FROM memories WHERE id=:id"),
+                {"id": row["memory_revision_id"]},
+            )
+            or ""
+        )
     return {
         "request_id": str(request),
         "candidate_id": str(candidate),
         "source_id": str(row["source_id"]),
         "status": "invalidated" if revoked or invisible else str(row["status"]),
         "review_reason": str(row["reason_code"]),
+        "memory_id": memory_id,
     }
 
 

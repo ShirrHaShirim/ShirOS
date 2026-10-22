@@ -423,6 +423,18 @@ function Get-ShirosTunnelConfig {
         if ($meta.tunnel_id) { $tunnelId = $meta.tunnel_id }
         if ($meta.health_url_file) { $healthFile = $meta.health_url_file }
     }
+    # MSIX redirects the profile file in APPDATA, while Go's native statat
+    # rejects its virtualized path. Resolve the existing file, not just its
+    # parent directory (the latter is not itself redirected).
+    $profileFile = Join-Path $profileDir ($profileName + '.yaml')
+    if ((Test-Path -LiteralPath $Python) -and (Test-Path -LiteralPath $profileFile)) {
+        $resolved = Invoke-NativeCapture -FilePath $Python -Arguments @(
+            '-c', 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().parent)', $profileFile
+        )
+        if ($resolved.ExitCode -eq 0 -and $resolved.Output.Trim()) {
+            $profileDir = $resolved.Output.Trim()
+        }
+    }
     return [pscustomobject]@{
         Alias       = $TunnelAlias
         ProfileName = $profileName
@@ -561,6 +573,21 @@ function Get-ShirosDbState {
     return [pscustomobject]$result
 }
 
+function Get-ShirosPollFreshness {
+    param($Timestamp, [double]$Now = ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()))
+    # tunnel-client 0.0.15 only checks that a success ever occurred. An old
+    # timestamp must not mask a disconnected poller indefinitely.
+    $seconds = 0.0
+    $valid = [double]::TryParse([string]$Timestamp,
+        [System.Globalization.NumberStyles]::Float,
+        [System.Globalization.CultureInfo]::InvariantCulture, [ref]$seconds)
+    $age = if ($valid -and $seconds -gt 0) { $Now - $seconds } else { $null }
+    return [pscustomobject]@{
+        ok = ($null -ne $age -and $age -ge -5 -and $age -le 120)
+        age_seconds = $age
+    }
+}
+
 function Get-ShirosTunnelState {
     $config = Get-ShirosTunnelConfig
     $state = [ordered]@{
@@ -571,6 +598,7 @@ function Get-ShirosTunnelState {
         healthy            = $false
         control_plane_poll = $false
         control_plane_note = ''
+        control_plane_poll_age_seconds = $null
         local_healthz      = $false
         local_readyz       = $false
         error              = ''
@@ -607,6 +635,11 @@ function Get-ShirosTunnelState {
         $state.error = Remove-SensitiveText $_.Exception.Message
     }
     if ($state.process_running) {
+        # The live metrics probe is authoritative; never retain an optimistic
+        # managed status if that probe fails or omits its timestamp.
+        $state.control_plane_poll = $false
+        $state.ready = $false
+        $state.healthy = $false
         try {
             $healthCapture = Invoke-NativeCapture -FilePath $TunnelClient -Arguments @('health', '--url-file', $config.HealthFile, '--json', '--require-control-plane-poll')
             $healthRaw = $healthCapture.Output
@@ -616,12 +649,20 @@ function Get-ShirosTunnelState {
                 $state.local_healthz = [bool]$health.healthz.ok
                 $state.local_readyz = [bool]$health.readyz.ok
                 if ($health.control_plane_poll) {
-                    $state.control_plane_poll = [bool]$health.control_plane_poll.ok
+                    $freshness = Get-ShirosPollFreshness $health.control_plane_poll.value
+                    $state.control_plane_poll_age_seconds = $freshness.age_seconds
+                    $state.control_plane_poll = [bool]$health.control_plane_poll.ok -and $freshness.ok
+                    if (-not $freshness.ok) {
+                        $state.control_plane_note = 'No successful control-plane poll within 120 seconds'
+                    } else {
+                        $state.control_plane_note = 'recent successful poll'
+                    }
                     if ($health.control_plane_poll.error) {
                         $state.control_plane_note = Remove-SensitiveText ([string]$health.control_plane_poll.error)
                     }
                 }
-                $state.ready = ($healthExit -eq 0)
+                $state.ready = ($healthExit -eq 0) -and $state.control_plane_poll
+                $state.healthy = $state.local_healthz -and $state.ready
             }
         } catch {
             if (-not $state.error) { $state.error = Remove-SensitiveText $_.Exception.Message }

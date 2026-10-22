@@ -101,6 +101,10 @@ def test_import_history_matches_fresh_detail_and_remains_idempotent(
         detail = run(s, "detail", id=item["id"])["item"]
         for key in ("history", "listening", "reviews"):
             detail.pop(key)
+        # Snapshots retain edition history; current presentation projects Recording scores.
+        detail["rating"] = detail.pop("legacy_rating")
+        for key in ("legacy_rating_scale", "recording_ratings", "reviewable"):
+            detail.pop(key)
         with db_engine.connect() as c:
             history = c.execute(
                 text(

@@ -10,7 +10,7 @@ from shiros.config import Settings
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="ShirOS", version="0.7.20")
+    app = FastAPI(title="ShirOS", version="0.8.7")
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_: Request, __: RequestValidationError) -> JSONResponse:

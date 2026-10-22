@@ -1,5 +1,28 @@
-请部署随附的 ShirOS Windows 桌面版。先确认安装目录、full/core 版本和 Microsoft Edge WebView2 Runtime；阅读同目录「使用说明书.md」。
+请帮我完成这台电脑上 ShirOS v0.8.7 的部署、启动和验收。直接完成已授权的检查与操作，遵守当前客户端权限；不要只给步骤，也不要把配置成功说成实际连接成功。
 
-使用随附 ShirOS.exe，在新的临时数据目录执行 --smoke-test --data-dir ABSOLUTE_EMPTY_PATH，读取 smoke-result.json，确认空白资料库和功能检查通过后正常启动。
+一、确认环境与现有资料
+1. 确认 Windows 10/11 x64、WebView2 Runtime 与安装目录。读取 edition.json 和使用说明书.md，核对实际版本和 full/core 类型。只有一个版本时直接使用；两个都有时优先 full。不要套用开发者电脑的路径。
+2. 使用当前用户的本机数据库与身份，保留已有作品、人物、稳定 ID、评价、正文、书签、来源和关联。不导入开发者或其他用户的数据库、密钥、会话或 MCP 身份。不要为了得到空库而清除现有资料。默认数据目录为 %LOCALAPPDATA%\ShirOS-Desktop\full 或 core。
+3. 升级前按工程的代码备份要求执行；普通资料维护不逐次做整库备份。迁移应增量执行，不用旧库覆盖新库。
 
-已有资料保存在当前 Windows 用户的 ShirOS-Desktop 数据目录；更新沿用它，不重新初始化。连接 MCP 时另行按用户指定的客户端和权限配置。
+二、独立验收与实际启动
+4. 使用新建的唯一临时数据目录执行：
+   "实际安装目录\ShirOS.exe" --smoke-test --data-dir "全新临时验收目录"
+   不强停正在使用的实例。读取 smoke-result.json，要求 version=0.8.7，memories、memory_candidates、library_files、music_objects、sources 均为 0；session_status、files_status 为 200，full 的 music_status 为 200，core 为 404。失败时检查 smoke-error.json、运行环境、端口、磁盘与权限；不显示密码或令牌。
+5. 启动用户实际使用的桌面端，并核对新窗口、服务版本和页面版本。已有库应原样保留；正式库中不创建合成测试作品。源码工作台和安装版可能使用不同数据目录，必须核实，不能因名称相同就替换。
+6. 验证艺术首页、文学、电影、绘画、装置、摄影、建筑、戏剧与共享人物目录。装置内部区分雕塑和现代装置艺术。音乐继续使用 Work→Recording→Release→Track；文学只需 Work 与可选译文；舞台制作和演出按需建立。不要为其它门类复制音乐发行结构。
+7. 搜索保留关联检索语义。检查别名、作曲者、演奏者、曲目、Genre 和多词查询；同一作品的不同录音不能互相继承演奏者。性能报告区分第一次建立索引与后续查询，并记录实际耗时和结果一致性，不只报版本号。
+
+三、外部 Agent 的艺术库操作
+8. MCP 接入须使用当前客户端实际支持的配置方式与用户自己的授权身份。桌面安装不等于自动注册 MCP；不得伪造连接成功，不要公开本机端口、令牌或资料。缺少接入能力时如实说明具体缺口。
+9. 新版 art_query / art_mutate 管理文学、电影、绘画、装置、摄影、建筑、戏剧；domain 分别为 literature、film、painting、sculpture、photography、architecture、stage。装置显示名称虽然改变，稳定 domain 仍为 sculpture。音乐仍用 music_query / music_mutate。
+10. 首先读取 status 与 art_query(action="schema", payload={"domain":"目标领域"})。修改需要用户在本机授予该客户端独立的 art_write；音乐写入或记忆编辑权限不自动授予艺术写入权限。用户没有授权时不得自行提升权限。
+11. 普通请求结构为 payload={domain,id?,revision?,fields?}。创建用 create，修改用 update；资料字段放在 fields，id/revision 放在外层。修改先读 detail，使用当前 revision；省略字段保留原值，明确传空值或空列表才表示清除。不要传 actor、scope 或审批字段。人物使用 people-list、people-detail、people-create、people-update；音乐拥有的人物资料应使用音乐工具维护，不能复制一份来绕过权威。
+12. 文学创建须提供 title、form、language。原文或译文用 text-save；译文关联真实译者。书签用 bookmark-save / bookmark-delete。其它领域的人物、图片、来源与跨领域关联沿用结构化字段；资料不明时留空，不猜作者、年代或关系。Agent 添加电影片源只使用允许的公开 URL，不能要求服务器读取任意本地路径。
+13. 删除用 delete，默认是保留历史的可恢复归档；有子项时必须明确选择 cascade=true。恢复用 restore，并提供归档后的 revision。人物仍被作品或译文引用时，应先核对关联，不能直接删除。
+14. 合并须先调用 merge-preview，提供源 id/revision 和 target_id/target_revision，再使用返回的 preview_token 调用 merge；逐项用 resolutions={字段:"source"或"target"} 处理冲突。人物对应 people-merge-preview / people-merge。不同领域或不兼容层级不能强并；两份原文冲突时先保留并核对，不静默覆盖。旧 ID 跳转、原始评价、正文、书签、来源及历史应保留，名称相似不等于同一实体。
+15. 评分和收藏属于用户本人，不替用户推测星级、短评、珍藏、常驻或体验状态。聆听记录只能来自实际播放器事实；修改想听、在听、听过状态不制造播放记录。
+
+四、交付
+16. GPT-Sync 为可选试验扩展，不自动启用；完整对话档案使用官方 JSON/ZIP 导入。普通记忆按服务的实际审查结果保存，pending 不等于已生效。
+17. 简短报告实际版本、程序和数据目录、测试范围、桌面加载情况、MCP 已有能力与未完成项。需要归档报告时写入指定 Obsidian 目录和 ShirOS，使用真实标签，提交后读回；不得自动上传用户库或其它私人资料。

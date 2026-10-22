@@ -21,16 +21,26 @@ def merge(s: Any, target: Any, source: Any) -> Any:
 
 def review(s: Any, item: Any, rating: int, date: str, scale: int = 7) -> Any:
     return run(
-        s, "review-history-add", id=item["id"], revision=item["revision"],
-        historical_date=date, rating=rating, rating_scale=scale,
+        s,
+        "review-history-add",
+        id=item["id"],
+        revision=item["revision"],
+        historical_date=date,
+        rating=rating,
+        rating_scale=scale,
     )["item"]
 
 
 def membership(s: Any, item: Any, library: str, active: bool) -> Any:
     current = run(s, "detail", id=item["id"])["item"]
     return run(
-        s, "membership", id=current["id"], revision=current["revision"],
-        library=library, active=active, reason="Synthetic list intent",
+        s,
+        "membership",
+        id=current["id"],
+        revision=current["revision"],
+        library=library,
+        active=active,
+        reason="Synthetic list intent",
     )["item"]
 
 
@@ -83,6 +93,17 @@ def test_chain_list_rating_filters_sort_and_totals_match_detail(
     merge(s, middle, oldest)
     survivor = merge(s, survivor, middle)
     assert totals(db_engine, s.scope) == before
+    if kind == "release":
+        assert survivor["rating"] is None and survivor["legacy_rating"] == 6
+        page = run(s, "list", kind=kind)
+        assert page["total"] == 3
+        listed = next(row for row in page["items"] if row["id"] == survivor["id"])
+        assert listed["legacy_rating"] == 6 and listed["rating"] is None
+        assert run(s, "list", kind=kind, rating_min=6, rating_max=6)["total"] == 0
+        assert run(s, "list", kind=kind, unrated=True)["total"] == 0
+        with pytest.raises(ValueError, match="music.rating_recording_only"):
+            run(s, "list", kind=kind, sort="rating_desc")
+        return
     assert survivor["rating"] == 6
     page = run(s, "list", kind=kind, sort="rating_desc", limit=1)
     assert page["total"] == 3
@@ -116,7 +137,10 @@ def test_review_date_ties_deletions_and_five_star_projection(
     assert run(s, "list", kind="recording", unrated=True)["total"] == 1
     # Delete the original row through the survivor: both projections fall back to 4/7.
     kept = run(
-        s, "review-delete", id=kept["id"], revision=kept["revision"],
+        s,
+        "review-delete",
+        id=kept["id"],
+        revision=kept["revision"],
         review_id=kept["reviews"][0]["id"],
     )["item"]
     assert kept["rating"] == 4
@@ -161,9 +185,7 @@ def test_membership_latest_intent_across_chain_per_library(
         assert params == {}  # Redirects in another scope cannot disable the fast path.
 
 
-def test_no_merge_fast_path_and_one_scoped_lineage_read(
-    db_engine: Engine, tmp_path: Path
-) -> None:
+def test_no_merge_fast_path_and_one_scoped_lineage_read(db_engine: Engine, tmp_path: Path) -> None:
     s = service(db_engine, tmp_path)
     for number in range(5):
         recording(s, f"List fast {number}")
@@ -184,8 +206,11 @@ def test_no_merge_fast_path_and_one_scoped_lineage_read(
 
         def page(join: str) -> Any:
             return c.execute(
-                text("SELECT o.id,review.rating FROM music_objects o " + join
-                     + "WHERE o.scope_id=:s ORDER BY o.id LIMIT 100"),
+                text(
+                    "SELECT o.id,review.rating FROM music_objects o "
+                    + join
+                    + "WHERE o.scope_id=:s ORDER BY o.id LIMIT 100"
+                ),
                 {"s": s.scope},
             ).all()
 
@@ -200,8 +225,10 @@ def test_no_merge_fast_path_and_one_scoped_lineage_read(
                 else:
                     page(old_join)
                 elapsed[label].append((perf_counter() - started) * 1000)
-        print("no-redirect list SQL ms (median, including new lineage read):",
-              {label: round(median(values), 3) for label, values in elapsed.items()})
+        print(
+            "no-redirect list SQL ms (median, including new lineage read):",
+            {label: round(median(values), 3) for label, values in elapsed.items()},
+        )
     seen: list[str] = []
 
     def capture(conn: Any, cursor: Any, sql: str, params: Any, context: Any, many: bool) -> None:

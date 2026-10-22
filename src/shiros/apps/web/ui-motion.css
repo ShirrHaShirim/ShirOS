@@ -1,3 +1,58 @@
+/* Shared movie / painting / photography details: equal tracks in both directions. */
+.film-work-layout.art-details-layout {
+  container:art-work / inline-size;
+  grid-template-columns:minmax(0,1fr) minmax(0,0px);
+  column-gap:0;row-gap:0;overflow-anchor:none;
+  transition:grid-template-columns 280ms cubic-bezier(.22,1,.36,1),column-gap 280ms cubic-bezier(.22,1,.36,1);
+}
+.film-work-layout.art-details-layout.is-details-open {
+  grid-template-columns:minmax(0,1fr) minmax(0,320px);column-gap:28px;
+}
+.art-details-layout>.film-work-main {grid-column:1;grid-row:1;}
+.art-details-layout>.art-detail-slot {
+  grid-column:2;grid-row:1;align-self:start;min-width:0;
+  display:grid;grid-template-rows:0fr;overflow:hidden;
+  transition:grid-template-rows 280ms cubic-bezier(.22,1,.36,1);
+}
+.art-details-layout.is-details-open>.art-detail-slot {grid-template-rows:1fr;}
+.art-detail-clip {min-width:0;min-height:0;overflow:hidden;}
+.art-details-layout .art-detail-clip>.film-detail-panel {
+  box-sizing:border-box;width:320px;min-width:0;margin:0;
+  animation:none;opacity:0;transform:translateX(10px);
+  transition:opacity 200ms ease,transform 280ms cubic-bezier(.22,1,.36,1);
+}
+.art-details-layout.is-details-open .art-detail-clip>.film-detail-panel {opacity:1;transform:none;}
+.art-details-layout.is-details-open:not(.is-details-moving)>.art-detail-slot,
+.art-details-layout.is-details-open:not(.is-details-moving) .art-detail-clip {overflow:visible;}
+/* Choose credit columns from the stable outer width, reserving the detail track.
+   auto-fill on the animated main track repeatedly changes column count. */
+.art-details-layout .film-credit-grid {grid-template-columns:repeat(var(--art-credit-columns,1),minmax(0,1fr));}
+@media(min-width:1001px) {
+  @container art-work (min-width:760px) {.film-credit-grid {--art-credit-columns:2;}}
+  @container art-work (min-width:972px) {.film-credit-grid {--art-credit-columns:3;}}
+  @container art-work (min-width:1184px) {.film-credit-grid {--art-credit-columns:4;}}
+  @container art-work (min-width:1396px) {.film-credit-grid {--art-credit-columns:5;}}
+}
+@media(min-width:601px) and (max-width:1000px) {
+  @container art-work (min-width:412px) {.film-credit-grid {--art-credit-columns:2;}}
+  @container art-work (min-width:624px) {.film-credit-grid {--art-credit-columns:3;}}
+  @container art-work (min-width:836px) {.film-credit-grid {--art-credit-columns:4;}}
+}
+@media(max-width:1000px) {
+  .film-work-layout.art-details-layout,
+  .film-work-layout.art-details-layout.is-details-open {grid-template-columns:minmax(0,1fr);column-gap:0;row-gap:0;transition:row-gap 280ms cubic-bezier(.22,1,.36,1);}
+  .film-work-layout.art-details-layout.is-details-open {row-gap:28px;}
+  .art-details-layout>.art-detail-slot {grid-column:1;grid-row:1;}
+  .art-details-layout>.film-work-main {grid-column:1;grid-row:2;}
+  .art-details-layout .art-detail-clip>.film-detail-panel {width:100%;transform:translateY(-8px);}
+  .art-details-layout.is-details-open .art-detail-clip>.film-detail-panel {transform:none;}
+}
+@media(prefers-reduced-motion:reduce) {
+  .film-work-layout.art-details-layout,
+  .film-work-layout.art-details-layout.is-details-open,
+  .art-details-layout>.art-detail-slot,
+  .art-details-layout .art-detail-clip>.film-detail-panel {transition:none;animation:none;}
+}
 /* Progress overlays reserve no space and never hide existing content. */
 .view{position:relative}
 .view.shiros-ui-busy::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;z-index:20;pointer-events:none;border-radius:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);background-size:45% 100%;background-repeat:no-repeat;animation:shiros-request-progress 1s ease-in-out infinite}

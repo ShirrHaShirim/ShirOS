@@ -218,7 +218,7 @@ class WorkCoverage:
             self.c.execute(
                 text(
                     "SELECT id FROM music_tracks WHERE scope_id=:s "
-                    "AND release_id=:id ORDER BY disc,position"
+                    "AND release_id=:id AND active ORDER BY disc,position"
                 ),
                 {"s": self.scope, "id": release},
             ).scalars()

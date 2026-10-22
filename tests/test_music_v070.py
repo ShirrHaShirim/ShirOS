@@ -93,8 +93,12 @@ def test_work_recording_release_tracks_genres(db_engine: Engine, tmp_path: Path)
         "save",
         id=work["id"],
         revision=work["revision"],
-        object={"kind": "work", "title": work["title"], "genre_ids": [gb["id"]],
-                "music_classes": ["classical"]},
+        object={
+            "kind": "work",
+            "title": work["title"],
+            "genre_ids": [gb["id"]],
+            "music_classes": ["classical"],
+        },
     )
     assert run(s, "list", genre_id=ga["id"])["total"] == 0
     assert len(run(s, "detail", id=release["id"])["item"]["genres"]) == 1
@@ -135,7 +139,13 @@ def test_seven_star_history_and_independent_filters(db_engine: Engine, tmp_path:
         },
     )["item"]
     old = run(
-        s, "review", id=release["id"], revision=release["revision"], rating=5, rating_scale=5
+        s,
+        "review-history-add",
+        id=release["id"],
+        revision=release["revision"],
+        rating=5,
+        rating_scale=5,
+        historical_date="2020-01-01",
     )["item"]
     for rating in (5, 7, 0):
         rec = run(s, "review", id=rec["id"], revision=rec["revision"], rating=rating)["item"]
@@ -147,13 +157,21 @@ def test_seven_star_history_and_independent_filters(db_engine: Engine, tmp_path:
     rec = run(s, "review", id=rec["id"], revision=rec["revision"], rating=7)["item"]
     assert run(s, "list", kind="recording", rating_min=5, rating_max=7)["total"] == 1
     assert run(s, "list", kind="release", rating_min=5, rating_max=7)["total"] == 0
-    release = run(s, "review", id=old["id"], revision=old["revision"], rating=6)["item"]
+    release = run(
+        s,
+        "review-history-add",
+        id=old["id"],
+        revision=old["revision"],
+        rating=6,
+        historical_date="2021-01-01",
+    )["item"]
     assert release["reviews"][1]["rating_max"] == 5 and release["reviews"][1]["rating"] == 5
-    assert run(s, "list", rating_min=6, rating_max=6)["total"] == 1
+    assert release["rating"] is None and release["legacy_rating"] == 6
+    assert run(s, "list", rating_min=6, rating_max=6)["total"] == 0
     run(s, "membership", id=release["id"], revision=release["revision"], library="featured")
     assert run(s, "list", view="featured")["total"] == 1
     person = run(s, "save", object={"kind": "person", "title": "No ratings"})["item"]
-    with pytest.raises(ValueError, match="music.rating_recording_release_only"):
+    with pytest.raises(ValueError, match="music.rating_recording_only"):
         run(s, "review", id=person["id"], revision=person["revision"], rating=7)
     with db_engine.connect() as c:
         assert (

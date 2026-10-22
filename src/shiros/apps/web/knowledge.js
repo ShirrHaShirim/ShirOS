@@ -7,12 +7,31 @@
   const labels = {queued:ui("等待整理"), claimed:ui("正在整理"), awaiting_review:ui("等待审核"), published:ui("已发布"), cancelled:ui("已取消")};
   const sections = {long_term:ui("长期信息"), current:ui("当前状态"), changes:ui("变化记录"), exceptions:ui("例外与边界"), unfinished:ui("未完成事项")};
   const reasons = {manual:ui("手动整理"), daily:ui("日常维护"), weekly:ui("每周回顾")};
-  let domains = [], layers = [], jobs = [], offset = 0;
+  let domains = [], layers = [], jobs = [], offset = 0, jobTotal = null, deletionAvailable = false, refreshSequence = 0;
+  window.ShirosI18n.register({
+    '删除记录':'Delete record','取消并删除':'Cancel & delete','删除维护任务':'Delete maintenance task',
+    '删除这条任务记录？已发布的综述和历史仍保留。':'Delete this task record? Published summaries and history will remain.',
+    '取消并删除这条任务？未发布的草稿会随任务删除。':'Cancel and delete this task? Its unpublished draft will also be deleted.',
+    '删除本页已结束任务':'Delete completed tasks on this page','删除本页的 {0} 条已结束任务？已发布的综述和历史仍保留。':'Delete {0} completed tasks on this page? Published summaries and history will remain.',
+    '确认删除':'Delete','运行中，请先取消任务':'Running: cancel this task first','任务删除尚未接通':'Task deletion is not connected yet',
+    '任务状态已变化，请刷新后重试。':'The task changed. Refresh and try again.','删除未完成，请重试。':'Could not delete. Please retry.',
+    '当前身份不能删除这条任务。':'You cannot delete this task.','已删除 {0} 条任务记录':'Deleted {0} task records',
+    '任务已删除，列表刷新失败，请刷新页面。':'The task was deleted, but the list could not refresh. Reload the page.',
+    '任务取消后可以删除记录。':'You can delete the record after cancelling the task.',
+    '这条任务已不存在，请刷新列表。':'This task is no longer available. Refresh the list.',
+    '当前后端尚未支持任务删除。':'The current backend does not support task deletion yet.',
+  });
+  const taskErrors={
+    'knowledge.job_changed':ui('任务状态已变化，请刷新后重试。'),
+    'knowledge.job_running':ui('运行中，请先取消任务'),
+    'knowledge.job_not_found':ui('这条任务已不存在，请刷新列表。'),
+    'permission.denied':ui('当前身份不能删除这条任务。'),
+  };
   const pageSize = 20;
   const headers = () => ({'Content-Type':'application/json','X-Shiros-Token':sessionStorage.getItem('shiros-token') || ''});
   async function api(action, payload = {}) {
     const response = await window.ShirosMotion.request('/ui-api/knowledge/' + action, {method:'POST', headers:headers(), body:JSON.stringify(payload)});
-    const data = await response.json(); if (!response.ok) throw new Error(data.error || ui("暂时无法获取数据")); return data;
+    const data = await response.json(); if (!response.ok) throw Object.assign(new Error(data.error || ui("暂时无法获取数据")),{code:data.error,status:response.status}); return data;
   }
   async function run(fn) { try { await fn(); } catch (error) { window.ShirosI18n.text($('#knowledge-message'), ui("操作未完成：{0}", error.message)); } }
   function selection(target, items, empty) {
@@ -105,21 +124,55 @@
     }
     dialog.append(footer); dialog.onclose = () => dialog.remove(); document.body.append(dialog); dialog.showModal();
   }
+  function removeJobs(selected) {
+    if(!deletionAvailable||!selected.length||selected.some(job=>job.state==='claimed'))return;
+    const active=selected.some(job=>!['published','cancelled'].includes(job.state));
+    const dialog=el('dialog','','knowledge-delete-dialog'),form=el('form'),title=el('h2',ui('删除维护任务'));
+    title.id='knowledge-delete-title';dialog.setAttribute('aria-labelledby',title.id);
+    const copy=selected.length>1?ui('删除本页的 {0} 条已结束任务？已发布的综述和历史仍保留。',selected.length):ui(active?'取消并删除这条任务？未发布的草稿会随任务删除。':'删除这条任务记录？已发布的综述和历史仍保留。');
+    form.append(title,el('p',copy));
+    if(selected.length===1)form.append(el('p',nameOf(layers.find(head=>head.id===selected[0].head_id)),'knowledge-caption'));
+    const feedback=el('p','','knowledge-delete-feedback');feedback.setAttribute('role','status');
+    const actions=el('div','','knowledge-delete-actions'),cancel=el('button',ui('取消'),'secondary-button'),submit=el('button',ui('确认删除'),'danger-button');
+    cancel.type='button';cancel.onclick=()=>dialog.close();submit.type='submit';actions.append(cancel,submit);form.append(feedback,actions);dialog.append(form);
+    const request={ids:selected.map(job=>job.id),expected:selected.map(job=>({id:job.id,state:job.state,updated_at:job.updated_at})),cancel_active:active,confirm:true,request_id:crypto.randomUUID()};
+    form.onsubmit=async event=>{
+      event.preventDefault();if(submit.disabled)return;submit.disabled=cancel.disabled=true;let removed=false;
+      try{
+        const result=await api('delete',request);removed=true;dialog.close();
+        try{await refresh();window.ShirosI18n.text($('#knowledge-message'),ui('已删除 {0} 条任务记录',result.deleted));}
+        catch(error){window.ShirosI18n.text($('#knowledge-message'),ui('任务已删除，列表刷新失败，请刷新页面。'));}
+      }catch(error){
+        if(['knowledge.job_changed','knowledge.job_not_found'].includes(error.code)){
+          dialog.close();await run(refresh);window.ShirosI18n.text($('#knowledge-message'),taskErrors[error.code]);
+        }else window.ShirosI18n.text(feedback,taskErrors[error.code]||ui([404,405,501].includes(error.status)?'当前后端尚未支持任务删除。':'删除未完成，请重试。'));
+      }finally{if(!removed){submit.disabled=cancel.disabled=false;}}
+    };
+    dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();cancel.focus();
+  }
+  const jobCleanup=el('button',ui('删除本页已结束任务'),'knowledge-text-button');jobCleanup.type='button';
+  $('#knowledge-jobs-panel .knowledge-section-heading').append(jobCleanup);
   function renderJobs() {
     const container = $('#knowledge-jobs'); container.replaceChildren(); const filter = $('#knowledge-job-filter').value;
     const visible = jobs.filter(job => filter === 'all' || (filter === 'active' ? !['published','cancelled'].includes(job.state) : job.state === filter));
     for (const job of visible) {
       const card = el('article', '', 'knowledge-card knowledge-job');
+      card.dataset.jobId=job.id;
       const top = cardHeading(nameOf(layers.find(x => x.id === job.head_id)), reasons[job.reason] || job.reason, labels[job.state] || job.state, 'state-' + job.state);
       card.append(top, el('p', ui("基础修订 {0} · {1}", job.base_revision, date(job.created_at)), 'knowledge-caption knowledge-card-meta'));
       const actions = el('div', '', 'knowledge-job-actions'), read = el('button', job.state === 'awaiting_review' ? ui("阅读并审核 →") : ui("查看详情 →"), 'secondary-button'); read.onclick = () => run(() => inspect(job)); actions.append(read);
       if (!['published','cancelled'].includes(job.state)) { const cancel = el('button', ui("取消"), 'knowledge-text-button'); cancel.onclick = () => run(async () => { if (confirm(ui("取消此维护任务？已保存的记录和审计仍保留。"))) { await api('cancel', {id:job.id}); await refresh(); } }); actions.append(cancel); }
+      const remove=el('button',ui(['published','cancelled'].includes(job.state)?'删除记录':'取消并删除'),'knowledge-task-delete');remove.type='button';
+      remove.disabled=!deletionAvailable||job.state==='claimed';remove.onclick=()=>removeJobs([job]);actions.append(remove);
+      if(job.state==='claimed')card.append(el('p',ui('运行中，请先取消任务'),'knowledge-task-hint'));
       card.append(actions); container.append(card);
     }
     if (!visible.length) container.append(empty(filter === 'all' ? ui("暂无维护任务") : ui("本页没有这类任务"), filter === 'all' ? ui("选择领域并建立维护任务。") : ui("切换筛选或翻页查看。")));
     window.ShirosI18n.text($('#knowledge-jobs-count'), visible.length);
-    $('#knowledge-jobs-prev').disabled = offset === 0; $('#knowledge-jobs-next').disabled = jobs.length < pageSize;
-    $('#knowledge-job-pages').hidden = offset === 0 && jobs.length < pageSize; window.ShirosI18n.text($('#knowledge-jobs-page'), ui("第 {0} 页", offset / pageSize + 1));
+    const finished=visible.filter(job=>['published','cancelled'].includes(job.state));jobCleanup.hidden=!finished.length;jobCleanup.disabled=!deletionAvailable;jobCleanup.onclick=()=>removeJobs(finished);
+    if(!deletionAvailable)container.prepend(el('p',ui('任务删除尚未接通'),'knowledge-task-hint'));
+    $('#knowledge-jobs-prev').disabled = offset === 0; $('#knowledge-jobs-next').disabled = jobTotal===null?jobs.length<pageSize:offset+jobs.length>=jobTotal;
+    $('#knowledge-job-pages').hidden = offset === 0 && (jobTotal===null?jobs.length<pageSize:jobTotal<=pageSize); window.ShirosI18n.text($('#knowledge-jobs-page'), ui("第 {0} 页", offset / pageSize + 1));
   }
   function renderStats() {
     const stats = $('#knowledge-stats'); stats.replaceChildren();
@@ -128,15 +181,17 @@
     }
   }
   async function refresh() {
-    const button = $('#knowledge-refresh'); button.disabled = true; $('#knowledge-view').setAttribute('aria-busy', 'true');
+    const seq=++refreshSequence,button = $('#knowledge-refresh'); button.disabled = true; $('#knowledge-view').setAttribute('aria-busy', 'true');
     try {
       const [result, taskResult, response] = await Promise.all([api('domains'), api('jobs', {offset,limit:pageSize}), fetch('/ui-api/tags', {method:'POST',headers:headers(),body:'{}'})]);
       const tags = await response.json(); if (!response.ok) throw new Error(tags.error || ui("标签读取失败"));
-      domains = result.items; layers = result.layers; jobs = taskResult.items;
+      if(seq!==refreshSequence)return;
+      domains = result.items; layers = result.layers; jobs = taskResult.items;jobTotal=Number.isFinite(taskResult.total)?taskResult.total:null;deletionAvailable=taskResult.capabilities?.delete_jobs===true;
+      if(offset>0&&!jobs.length){offset=Math.max(0,offset-pageSize);await refresh();return;}
       selection($('#knowledge-domain'), domains, ui("请先启用一个领域")); selection($('#knowledge-domain-root'), (tags.items || []).filter(t => !t.parent_id), ui("请先建立顶层标签"));
       $('#knowledge-enqueue').disabled = !domains.length; $('#knowledge-domain-enable').disabled = !$('#knowledge-domain-root').value;
       renderLayers(); renderJobs(); renderStats();
-    } finally { button.disabled = false; $('#knowledge-view').setAttribute('aria-busy', 'false'); }
+    } finally { if(seq===refreshSequence){button.disabled = false; $('#knowledge-view').setAttribute('aria-busy', 'false');} }
   }
   $('#knowledge-refresh').onclick = () => run(refresh);
   const tabs=[$('#knowledge-tab-synthesis'),$('#knowledge-tab-jobs')];

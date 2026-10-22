@@ -2,9 +2,10 @@
 (() => {
   const ui = window.ShirosI18n.message;
   'use strict';
-  const themes=[['white',ui("白色"),ui("纯白 / 蓝色")],['ivory',ui("暖白"),ui("暖白 / 酒红")],['forest',ui("绿色"),ui("浅绿 / 深绿")],['lapis',ui("蓝色"),ui("浅蓝 / 深蓝")],['plum',ui("紫色"),ui("浅紫 / 深紫")],['graphite',ui("深色"),ui("深灰 / 金色")]];
-  let active='ivory';try{const saved=localStorage.getItem('shiros-theme');if(themes.some(t=>t[0]===saved))active=saved;}catch(e){}
-  const apply=id=>{active=id;document.documentElement.dataset.theme=id;try{localStorage.setItem('shiros-theme',id);}catch(e){}};
+  const themes=[['white',ui("浅色"),ui("白色 / 蓝色")],['graphite',ui("深色"),ui("黑色 / 白色")],['neumorphic',ui("新拟物"),ui("白色 / 黑色")]];
+  const normalize=id=>themes.some(t=>t[0]===id)?id:'white';
+  let active='white';try{active=normalize(localStorage.getItem('shiros-theme'));}catch(e){}
+  const apply=id=>{active=normalize(id);document.documentElement.dataset.theme=active;try{localStorage.setItem('shiros-theme',active);}catch(e){}};
   document.documentElement.dataset.theme=active;
   let changed=0,writes=Promise.resolve();
   async function preference(value={}){
@@ -15,7 +16,7 @@
 
   document.addEventListener('DOMContentLoaded',()=>{
     const trigger=document.getElementById('desktop-settings-open');
-    preference().then(saved=>{if(changed)return;if(saved.saved)apply(saved.theme);else if(active!=='ivory')writes=preference({theme:active});}).catch(()=>{window.ShirosI18n.attribute(trigger, 'title', ui("主题偏好读取失败，当前只使用本机缓存"));});
+    preference().then(saved=>{if(changed)return;if(saved.saved)apply(saved.theme);else if(active!=='white')writes=preference({theme:active});}).catch(()=>{window.ShirosI18n.attribute(trigger, 'title', ui("主题偏好读取失败，当前只使用本机缓存"));});
     function renderChoices(container, sub){
       const choices=document.createElement('div');choices.className='theme-choices';choices.setAttribute('role','radiogroup');window.ShirosI18n.attribute(choices, 'aria-label', ui("颜色主题"));container.append(choices);
       for(const [id,name,description] of themes){

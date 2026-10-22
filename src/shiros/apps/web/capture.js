@@ -4,7 +4,17 @@
   'use strict';
   const el=(tag,label='',cls='')=>{const n=document.createElement(tag);window.ShirosI18n.text(n, label);n.className=cls;return n;};
   const labels={gpt:'ChatGPT',codex:'Codex',opencode:'OpenCode',deepseek:'DeepSeek','deepseek-harness':'DeepSeek Harness'};
-  async function api(action,data={}){const r=await fetch('/ui-api/capture/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Shiros-Token':sessionStorage.getItem('shiros-token')||''},body:JSON.stringify(data)}),body=await r.json();if(!r.ok)throw new Error(body.error||ui("操作未完成"));return body;}
+  window.ShirosI18n.register({
+    '删除授权记录':'Delete authorization','删除此授权记录及其配对凭证？此操作不可恢复。':'Delete this authorization and its pairing credentials? This cannot be undone.',
+    '已导入的记忆和文件保留。':'Previously imported memories and files will remain.',
+    '授权永久删除尚未接通':'Permanent authorization deletion is not connected yet',
+    '删除未完成，请重试。':'Could not delete. Please retry.','当前身份不能删除此授权。':'You cannot delete this authorization.',
+    '授权状态已变化，请刷新后重试。':'The authorization changed. Refresh and try again.',
+    '请先撤销授权。':'Revoke this authorization first.','当前后端尚未支持永久删除。':'The current backend does not support permanent deletion yet.',
+    '授权已删除，请刷新列表。':'The authorization was deleted. Refresh the list.',
+    '重新配对':'Reissue pairing','确认删除':'Delete',
+  });
+  async function api(action,data={}){const r=await fetch('/ui-api/capture/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Shiros-Token':sessionStorage.getItem('shiros-token')||''},body:JSON.stringify(data)}),body=await r.json();if(!r.ok)throw Object.assign(new Error(body.error||ui("操作未完成")),{code:body.error,status:r.status});return body;}
   const feedback=(e,anchor)=>window.ShirosFeedback.show(e.message||String(e),anchor);
   function field(form,label,type='text',value=''){const line=el('label',label,'capture-field'),input=el('input');input.type=type;input.value=value;line.append(input);form.append(line);return input;}
   function pairingPanel(dialog,grant){
@@ -46,13 +56,29 @@
   function mount(container){
     const section=el('section','','desktop-settings-section capture-settings');section.append(el('h3',ui("插件与对话同步")),el('p',ui("授权单个对话或平台批量采集；自动使用原对话标题，正文进入记忆库，附件进入文件库并关联。默认关闭。"),'desktop-settings-help'));
     const actions=el('div','','capture-settings-actions'),add=el('button',ui("授权对话"),'secondary-button'),reload=el('button',ui("刷新连接"),'secondary-button'),importAll=el('button',ui("导入全部对话"),'secondary-button');add.type=reload.type=importAll.type='button';importAll.onclick=()=>importDialog();actions.append(add,importAll,reload);section.append(actions);
-    const deletedLabel=el('label','','capture-checkbox'),showDeleted=el('input');showDeleted.type='checkbox';deletedLabel.append(showDeleted,el('span',ui("显示已删除的授权记录")));section.append(deletedLabel);
-    const list=el('div','','capture-grants');section.append(list);container.append(section);
-    async function refresh(){const data=await api('list',{include_deleted:showDeleted.checked});list.replaceChildren();if(!data.items.length)list.append(el('p',ui("暂无授权记录。"),'desktop-settings-help'));
-      for(const grant of data.items){const row=el('article','','capture-grant'),info=el('div');info.append(el('strong',grant.title),el('p',ui("{0} · {1}{2}{3}", labels[grant.provider], grant.deleted?ui("已删除"):grant.enabled?ui("已授权"):ui("已撤销"), grant.is_bulk?ui(" · 批量范围"):'', grant.include_files?ui(" · 包含附件"):'')));if(grant.last_error)info.append(el('p',ui("同步未完成：{0}", grant.last_error),'capture-grant-error'));else if(grant.last_seen_at)info.append(el('p',ui("最近同步：{0}", window.ShirosI18n.date(grant.last_seen_at,{timeZone:'Asia/Shanghai'}))));
-        row.append(info);if(grant.enabled){const renew=el('button',ui("重新生成配对"),'secondary-button');renew.type='button';renew.onclick=()=>reissueDialog(grant,refresh).catch(error=>feedback(error,section));row.append(renew);const revoke=el('button',ui("撤销授权"),'secondary-button');revoke.type='button';revoke.onclick=async()=>{revoke.disabled=true;try{await api('revoke',{id:grant.id});await refresh();}catch(e){feedback(e,section);revoke.disabled=false;}};row.append(revoke);}else{const remove=el('button',grant.deleted?ui("恢复记录"):ui("删除记录"),grant.deleted?'secondary-button':'danger-button');remove.type='button';window.ShirosI18n.attribute(remove, 'title', grant.deleted?ui("恢复显示，保持撤销状态"):ui("移除授权记录，保留已导入的记忆和文件"));remove.onclick=async()=>{remove.disabled=true;try{await api(grant.deleted?'restore':'delete',{id:grant.id});await refresh();}catch(e){feedback(e,section);remove.disabled=false;}};row.append(remove);}list.append(row);}
+    const availability=el('p','','desktop-settings-help'),list=el('div','','capture-grants');availability.hidden=true;section.append(availability,list);container.append(section);let sequence=0;
+    function removeGrant(grant){
+      const dialog=el('dialog','','capture-dialog capture-delete-dialog'),form=el('form'),heading=el('h2',ui('删除授权记录'));heading.id='capture-delete-title';dialog.setAttribute('aria-labelledby',heading.id);
+      const status=el('p','','capture-grant-error');status.setAttribute('role','status');form.append(heading,el('strong',grant.title),el('p',ui('删除此授权记录及其配对凭证？此操作不可恢复。')),el('p',ui('已导入的记忆和文件保留。'),'desktop-settings-help'),status);
+      const controls=el('div','','capture-delete-controls'),cancel=el('button',ui('取消'),'secondary-button'),submit=el('button',ui('确认删除'),'danger-button');cancel.type='button';cancel.onclick=()=>dialog.close();submit.type='submit';controls.append(cancel,submit);form.append(controls);dialog.append(form);
+      const request={id:grant.id,permanent:true,confirm:true,expected_updated_at:grant.updated_at||null,request_id:crypto.randomUUID()};
+      form.onsubmit=async event=>{
+        event.preventDefault();if(submit.disabled)return;submit.disabled=cancel.disabled=true;sequence++;
+        try{await api('delete',request);dialog.close();try{await refresh();reload.focus();}catch(error){feedback(new Error(ui('授权已删除，请刷新列表。')),section);}}
+        catch(error){
+          const messages={'permission.denied':ui('当前身份不能删除此授权。'),'capture.grant_changed':ui('授权状态已变化，请刷新后重试。'),'capture.revoke_first':ui('请先撤销授权。')};
+          if(['capture.grant_changed','capture.grant_not_found'].includes(error.code)){dialog.close();await refresh().catch(e=>feedback(e,section));feedback(new Error(messages[error.code]||ui('授权已删除，请刷新列表。')),section);}
+          else window.ShirosI18n.text(status,messages[error.code]||ui([404,405,501].includes(error.status)?'当前后端尚未支持永久删除。':'删除未完成，请重试。'));
+          submit.disabled=cancel.disabled=false;
+        }
+      };
+      dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();cancel.focus();
     }
-    showDeleted.onchange=()=>refresh().catch(e=>feedback(e,section));add.onclick=()=>authorize(section,refresh).catch(e=>feedback(e,section));reload.onclick=()=>refresh().catch(e=>feedback(e,section));refresh().catch(e=>feedback(e,section));
+    async function refresh(){const seq=++sequence,data=await api('list');if(seq!==sequence||!section.isConnected)return;list.replaceChildren();const permanent=data.capabilities?.permanent_delete===true;availability.hidden=permanent;if(!permanent)window.ShirosI18n.text(availability,ui('授权永久删除尚未接通'));if(!data.items.length)list.append(el('p',ui("暂无授权记录。"),'desktop-settings-help'));
+      for(const grant of data.items){const row=el('article','','capture-grant'),info=el('div','','capture-grant-info'),controls=el('div','','capture-grant-actions');row.dataset.grantId=grant.id;info.append(el('strong',grant.title),el('p',ui("{0} · {1}{2}{3}", labels[grant.provider], grant.enabled?ui("已授权"):ui("已撤销"), grant.is_bulk?ui(" · 批量范围"):'', grant.include_files?ui(" · 包含附件"):'')));if(grant.last_error)info.append(el('p',ui("同步未完成：{0}", grant.last_error),'capture-grant-error'));else if(grant.last_seen_at)info.append(el('p',ui("最近同步：{0}", window.ShirosI18n.date(grant.last_seen_at,{timeZone:'Asia/Shanghai'}))));
+        row.append(info,controls);if(grant.enabled){const renew=el('button',ui('重新配对'),'secondary-button');renew.type='button';renew.onclick=()=>reissueDialog(grant,refresh).catch(error=>feedback(error,section));controls.append(renew);const revoke=el('button',ui("撤销授权"),'capture-revoke');revoke.type='button';revoke.onclick=async()=>{revoke.disabled=true;sequence++;try{await api('revoke',{id:grant.id});await refresh();}catch(e){feedback(e,section);revoke.disabled=false;}};controls.append(revoke);}else{const remove=el('button',ui('删除记录'),'danger-button');remove.type='button';remove.disabled=!permanent;remove.onclick=()=>removeGrant(grant);controls.append(remove);}list.append(row);}
+    }
+    add.onclick=()=>authorize(section,refresh).catch(e=>feedback(e,section));reload.onclick=()=>refresh().catch(e=>feedback(e,section));refresh().catch(e=>feedback(e,section));
   }
   document.addEventListener('shiros-capture-settings',event=>mount(event.detail.container));
   document.addEventListener('shiros-memory-selected',async event=>{

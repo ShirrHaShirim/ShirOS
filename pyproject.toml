@@ -1,6 +1,6 @@
 [project]
 name = "shiros"
-version = "0.7.20"
+version = "0.8.7"
 description = "ShirOS: independent personal knowledge and memory infrastructure"
 requires-python = ">=3.12"
 dependencies = [

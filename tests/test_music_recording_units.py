@@ -111,7 +111,13 @@ def test_explicit_consolidation_keeps_tracks_works_precise_credits_and_history(
         recordings = run(s, "list", kind="recording", work_id=work["id"])["items"]
         assert [x["id"] for x in recordings] == [complete["id"]]
     release_after = run(s, "detail", id=release["id"])["item"]
-    assert release_after["tracks"] == tracks_before
+    assert [
+        {k: v for k, v in row.items() if k != "revision"} for row in release_after["tracks"]
+    ] == [{k: v for k, v in row.items() if k != "revision"} for row in tracks_before]
+    assert all(
+        new["revision"] == old["revision"] + 1
+        for new, old in zip(release_after["tracks"], tracks_before, strict=True)
+    )
     assert release_after["recording_ids"] == [complete["id"]]
     for i, track in enumerate(tracks_before):
         info = run(s, "detail", id=track["id"])["item"]

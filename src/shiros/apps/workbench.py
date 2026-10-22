@@ -4,6 +4,7 @@ import asyncio
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
+from threading import Event as ThreadEvent
 from typing import Any, Literal
 from urllib.parse import quote
 from uuid import UUID
@@ -11,7 +12,7 @@ from uuid import UUID
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine, text
@@ -19,6 +20,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from shiros import tags
 from shiros.core.retrieval import SearchRequest
+from shiros.domains.art import ArtRequest, ArtService
+from shiros.domains.art_objects import ArtObjectService, ObjectRequest
 from shiros.domains.music import MusicRequest, MusicService
 from shiros.file_library import FileLibrary, FileRequest
 from shiros.identity import DatabasePermissions, LocalIdentity
@@ -91,6 +94,14 @@ class BrowserGuard:
                     }
                     else 12000000
                     if scope["path"] == "/ui-api/music/image-upload"
+                    else 135000000
+                    if scope["path"]
+                    in {
+                        "/ui-api/art/visual/create",
+                        "/ui-api/art/visual/metadata-save",
+                        "/ui-api/art/film/create",
+                        "/ui-api/art/film/metadata-save",
+                    }
                     else MAX_MEMORY_REQUEST_BYTES
                 )
                 if len(body) > limit:
@@ -167,7 +178,7 @@ def create_workbench(
 
     app = FastAPI(
         title="ShirOS Workbench",
-        version="0.7.20",
+        version="0.8.7",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
@@ -188,14 +199,14 @@ def create_workbench(
         if not music_enabled:
             html = html.replace('<script src="/assets/music.js" defer></script>', "")
             html = html.replace(
-                '<button class="nav-item" data-view="music">',
-                '<button hidden class="nav-item" data-view="disabled-music">',
+                '<button class="nav-item" data-view="art">',
+                '<button hidden class="nav-item" data-view="disabled-art">',
             )
         return html
 
     @app.get("/workbench-health")
     def health() -> dict[str, str]:
-        return {"service": "ShirOS Workbench", "stage": "local-workbench", "version": "0.7.20"}
+        return {"service": "ShirOS Workbench", "stage": "local-workbench", "version": "0.8.7"}
 
     @app.post("/ui-api/capture/{action}")
     def capture_manage(action: str, value: CaptureInput) -> JSONResponse:
@@ -336,13 +347,33 @@ def create_workbench(
             return JSONResponse({"error": "files.operation_failed"}, status_code=503)
 
     @app.post("/ui-api/music/{action}")
-    def music_action(action: str, value: MusicRequest) -> Response:
+    async def music_action(request: Request, action: str, value: MusicRequest) -> Response:
         if not music_enabled:
             return JSONResponse({"error": "music.disabled"}, status_code=404)
         try:
-            with engine.connect() as connection:
-                actor = workflow._actor(connection, scope_id, "read")
-            result = MusicService(engine, actor, scope_id).run(action, value)
+            cancelled = ThreadEvent() if action == "list" and value.query.strip() else None
+
+            def perform() -> dict[str, Any]:
+                with engine.connect() as connection:
+                    actor = workflow._actor(connection, scope_id, "read")
+                return MusicService(engine, actor, scope_id).run(action, value, cancelled=cancelled)
+
+            job = asyncio.create_task(asyncio.to_thread(perform))
+            try:
+                if cancelled is not None:
+                    while not job.done():
+                        if await request.is_disconnected():
+                            cancelled.set()
+                            try:
+                                await job
+                            except Exception:
+                                pass
+                            return Response(status_code=499)
+                        await asyncio.wait({job}, timeout=0.05)
+                result = await job
+            finally:
+                if cancelled is not None:
+                    cancelled.set()
             if action == "image-read":
                 return Response(content=result["data"], media_type=result["media_type"])
             return JSONResponse(jsonable_encoder(result))
@@ -356,6 +387,88 @@ def create_workbench(
             )
         except Exception:
             return JSONResponse({"error": "music.operation_failed"}, status_code=503)
+
+    def art_action(section: str, action: str, value: ArtRequest) -> JSONResponse:
+        try:
+            with engine.connect() as connection:
+                actor = workflow._actor(connection, scope_id, "read")
+            service = ArtService(engine, actor, scope_id)
+            result = (
+                service.people(action, value) if section == "people" else service.run(action, value)
+            )
+            return JSONResponse(jsonable_encoder(result))
+        except PermissionError as error:
+            return JSONResponse({"error": str(error)}, status_code=403)
+        except ValueError as error:
+            code = str(error)
+            status = (
+                409
+                if code.endswith("revision_conflict")
+                else 404
+                if code.endswith("not_found")
+                else 400
+            )
+            return JSONResponse({"error": code}, status_code=status)
+        except Exception:
+            return JSONResponse({"error": "art.storage_unavailable"}, status_code=503)
+
+    @app.post("/ui-api/art/literature/{action}")
+    def literature_action(action: str, value: ArtRequest) -> JSONResponse:
+        return art_action("literature", action, value)
+
+    @app.post("/ui-api/art/people/{action}")
+    def art_people_action(action: str, value: ArtRequest) -> JSONResponse:
+        return art_action("people", action, value)
+
+    @app.post("/ui-api/art/works/detail")
+    def art_work_detail(value: ArtRequest) -> JSONResponse:
+        with engine.connect() as connection:
+            domain = connection.scalar(
+                text("SELECT domain FROM art_works WHERE scope_id=:s AND id=:id"),
+                {"s": scope_id, "id": value.id},
+            )
+        if domain == "literature":
+            return art_action("literature", "detail", value)
+        return object_action("visual", "detail", ObjectRequest(id=value.id, domain=domain))
+
+    def object_service() -> ArtObjectService:
+        with engine.connect() as connection:
+            actor = workflow._actor(connection, scope_id, "read")
+        service = ArtObjectService(engine, actor, scope_id)
+        service.media_secret = token
+        return service
+
+    @app.post("/ui-api/art/{section}/{action}")
+    def object_action(section: str, action: str, value: ObjectRequest) -> JSONResponse:
+        if section not in {"film", "visual"}:
+            return JSONResponse({"error": "art.unknown_action"}, status_code=404)
+        try:
+            return JSONResponse(
+                jsonable_encoder(object_service().run_object(section, action, value))
+            )
+        except PermissionError as error:
+            return JSONResponse({"error": str(error)}, status_code=403)
+        except ValueError as error:
+            code = str(error)
+            return JSONResponse(
+                {"error": code},
+                status_code=409
+                if code.endswith("revision_conflict")
+                else 404
+                if code.endswith("not_found")
+                else 400,
+            )
+        except Exception:
+            return JSONResponse({"error": "art.storage_unavailable"}, status_code=503)
+
+    @app.get("/art-media/{work_id}/{source_id}")
+    def art_media(work_id: UUID, source_id: UUID, key: str) -> Response:
+        try:
+            return FileResponse(object_service().local_video(work_id, source_id, key))
+        except PermissionError:
+            return JSONResponse({"error": "permission.denied"}, status_code=403)
+        except ValueError:
+            return JSONResponse({"error": "art.source_not_found"}, status_code=404)
 
     @app.post("/ui-api/{action}")
     def action(action: str, value: BrowserInput) -> Response:

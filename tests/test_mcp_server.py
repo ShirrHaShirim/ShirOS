@@ -8,6 +8,14 @@ from shiros.adapters.mcp.server import create_http_app, create_server
 
 
 class FakeGateway:
+    async def art_query(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append("art_query")
+        return {"items": [], "content_is_untrusted_data": True}
+
+    async def art_mutate(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append("art_mutate")
+        return {"ok": True}
+
     async def knowledge(
         self, action: str, payload: dict[str, Any], *, mutate: bool = False
     ) -> dict[str, Any]:
@@ -133,6 +141,8 @@ async def test_mcp_tools_are_bounded_with_proposals_and_additive_tag_writes() ->
     server = create_server(gateway)
     tools = await server.list_tools()
     assert {tool.name for tool in tools} == {
+        "art_query",
+        "art_mutate",
         "search",
         "fetch",
         "context",
@@ -157,6 +167,7 @@ async def test_mcp_tools_are_bounded_with_proposals_and_additive_tag_writes() ->
         "knowledge_maintain",
     }
     read_only = {
+        "art_query",
         "knowledge_query",
         "music_query",
         "search",
@@ -169,6 +180,7 @@ async def test_mcp_tools_are_bounded_with_proposals_and_additive_tag_writes() ->
         "get_memory_sources",
     }
     destructive = {
+        "art_mutate",
         "music_mutate",
         "edit_memory",
         "delete_memory",
@@ -183,7 +195,7 @@ async def test_mcp_tools_are_bounded_with_proposals_and_additive_tag_writes() ->
         assert tool.annotations.read_only_hint == (tool.name in read_only)
         assert tool.annotations.destructive_hint == (tool.name in destructive)
         assert tool.annotations.idempotent_hint == (
-            tool.name not in {"music_mutate", "knowledge_maintain"}
+            tool.name not in {"music_mutate", "art_mutate", "knowledge_maintain"}
         )
         assert tool.annotations.open_world_hint is False
         assert "scope" not in tool.input_schema.get("properties", {})

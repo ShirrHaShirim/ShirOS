@@ -314,7 +314,7 @@
     );
     window.ShirosI18n.text($("#desktop-settings-open"), lang === "zh" ? ui("⚙ 设置") : "⚙ Settings");
     window.ShirosI18n.text($("#view-title"), tr(
-      currentView === "knowledge" ? (lang === "zh" ? ui("维护") : "Maintenance") : currentView === "files" ? (lang === "zh" ? ui("文件库") : "Files") : currentView === "music" ? "musicTitle" : currentView === "memory"
+      currentView === "knowledge" ? (lang === "zh" ? ui("维护") : "Maintenance") : currentView === "files" ? (lang === "zh" ? ui("文件库") : "Files") : currentView === "art" ? (lang === "zh" ? "艺术" : "Art") : currentView === "music" ? "musicTitle" : currentView === "memory"
         ? "memoryTitle"
         : currentView === "review"
           ? "reviewTitle"
@@ -885,11 +885,13 @@
     }
   }
   const viewVisits=new Map();
-  function showView(name) {
-    if(currentView===name&&viewVisits.has(name))return;
+  function showView(name, target = null) {
+    if(currentView===name&&viewVisits.has(name)&&!target){if(name==='art')document.dispatchEvent(new Event('shiros-art-open'));return;}
     if (currentView === "music" && name !== "music") {
       document.dispatchEvent(new Event("shiros-music-close"));
     }
+    if (currentView === "art" && name !== "art") document.dispatchEvent(new Event("shiros-art-close"));
+    if(!['art','music'].includes(name))window.ShirosArtNavigation?.clear();
     const recent=Date.now()-(viewVisits.get(name)||0)<15000;if(!recent)viewVisits.set(name,Date.now());
     currentView = name;
     $("#queue-total").hidden = name !== "review";
@@ -898,7 +900,7 @@
       v.classList.toggle("hidden", v.id !== `${name}-view`),
     );
     $$(".nav-item").forEach((b) =>
-      b.classList.toggle("active", b.dataset.view === name ||
+      b.classList.toggle("active", b.dataset.view === name || (name === "music" && b.dataset.view === "art") ||
         (name === "library" && b.dataset.view === "memory")),
     );
     window.ShirosI18n.text($("#view-title"), tr(
@@ -912,7 +914,12 @@
     $(".sidebar").classList.remove("open");
     if (name === "music") {
       window.ShirosI18n.text($("#view-title"), tr("musicTitle"));
-      document.dispatchEvent(new Event("shiros-music-open"));
+      window.ShirosArtNavigation?.set('音乐');
+      document.dispatchEvent(new CustomEvent("shiros-music-open", {detail: target}));
+    }
+    if (name === "art") {
+      window.ShirosI18n.text($("#view-title"), ui("艺术"));
+      document.dispatchEvent(new CustomEvent("shiros-art-open", {detail: target}));
     }
     if (name === "files") {
       window.ShirosI18n.text($("#view-title"), lang === "zh" ? ui("文件库") : "Files");
@@ -1466,6 +1473,10 @@
       $("#memory-search").focus();
     }
     if (event.key === "Escape") $(".sidebar").classList.remove("open");
+  });
+  document.addEventListener("shiros-navigate", event => {
+    const {view, target} = event.detail || {};
+    if (["art", "music"].includes(view)) showView(view, target);
   });
   applyLanguage();
   document.addEventListener('shiros-open-memory',async event=>{if(!event.detail?.id)return;await showView('memory');selectMemory(event.detail.id,'memory').catch(e=>notice(errorMessage(e)));});

@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import Engine, text
-from test_music import release_fixture, service
+from test_music import service
 
 from shiros.core.schemas import utc_now
 from shiros.domains.music import MusicRequest, MusicService
@@ -96,7 +96,7 @@ def test_past_only_history_add_and_server_time_for_new_review(
     tmp_path: Path,
 ) -> None:
     s = service(db_engine, tmp_path)
-    item = run(s, "save", object=release_fixture(s, title="Synthetic release"))["item"]
+    item = run(s, "save", object={"kind": "recording", "title": "Synthetic recording"})["item"]
     today = utc_now().astimezone(LOCAL_ZONE).date()
     tomorrow = today + timedelta(days=1)
     with pytest.raises(ValueError, match="music.review_future_date"):
@@ -130,7 +130,7 @@ def test_past_only_history_add_and_server_time_for_new_review(
 def test_delete_scope_revision_and_atomic_import(db_engine: Engine, tmp_path: Path) -> None:
     s = service(db_engine, tmp_path)
     items = [
-        run(s, "save", object=release_fixture(s, title=f"Synthetic release {n}"))["item"]
+        run(s, "save", object={"kind": "recording", "title": f"Synthetic recording {n}"})["item"]
         for n in range(2)
     ]
     first = run(s, "review", id=items[0]["id"], revision=items[0]["revision"], rating=4)["item"]

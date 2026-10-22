@@ -57,7 +57,8 @@ def _next_nodes(node: str, scope: str) -> str:
         f"SELECT r.subject_id FROM music_relations r WHERE r.object_id={node} "
         f"AND r.scope_id={scope} AND r.role='parent_recording' "
         "UNION ALL "
-        f"SELECT t.id FROM music_tracks t WHERE t.release_id={node} AND t.scope_id={scope}"
+        f"SELECT t.id FROM music_tracks t WHERE t.release_id={node} AND t.scope_id={scope} "
+        "AND t.active"
         ") e ON true "
         f"JOIN music_objects active_from ON active_from.id={node} "
         "JOIN music_objects active_to ON active_to.id=e.b"
@@ -80,6 +81,45 @@ def seeded_reach(seed: str, scope: str = ":s", name: str = "reach") -> str:
 def reachable_works(alias: str = "reach", scope: str = ":s") -> str:
     """A join clause keeping only the active works a reach CTE can arrive at."""
     return f"JOIN music_objects w ON w.id={alias}.node_id AND w.scope_id={scope} AND w.kind='work'"
+
+
+def one_ancestor(seed: str, scope: str = ":s", name: str = "anc") -> str:
+    """`name(node_id)`: every object that can reach the seed.
+
+    Mirror image of `one_reach`: it walks the incoming edges of the same edge
+    set, so it answers "which objects depend on this one" without computing the
+    library-wide closure. A recursive view cannot have a predicate pushed into
+    it, so reading `music_work_paths` for a single work costs the whole
+    closure - minutes once the library is large.
+    """
+    return (
+        f"{name}(node_id) AS (SELECT {seed} UNION SELECT e.a FROM {name} "
+        + _prev_nodes(f"{name}.node_id", scope)
+        + ")"
+    )
+
+
+def _prev_nodes(node: str, scope: str) -> str:
+    """Probe indexed incoming neighbours per reached node.
+
+    The edge rules mirror `EDGES` and the `music_work_paths` view: work,
+    recording and parent_work relations are followed backwards, parent_recording
+    forwards, and a track leads back to its release. Both endpoints must be
+    active objects of the same scope.
+    """
+    return (
+        "JOIN LATERAL ("
+        f"SELECT r.subject_id a FROM music_relations r WHERE r.object_id={node} "
+        f"AND r.scope_id={scope} AND r.role IN ('work','recording','parent_work') "
+        "UNION ALL "
+        f"SELECT r.object_id FROM music_relations r WHERE r.subject_id={node} "
+        f"AND r.scope_id={scope} AND r.role='parent_recording' "
+        "UNION ALL "
+        f"SELECT t.release_id FROM music_tracks t WHERE t.id={node} AND t.scope_id={scope} "
+        ") e ON true "
+        f"JOIN music_objects active_from ON active_from.id={node} "
+        "JOIN music_objects active_to ON active_to.id=e.a"
+    )
 
 
 def classes_lateral(alias: str = "p", column: str = "class") -> str:

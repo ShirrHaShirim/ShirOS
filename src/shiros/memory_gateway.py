@@ -29,6 +29,34 @@ class ReaderPermissions:
 
 
 class MemoryGateway:
+    async def art_query(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+        from fastapi.encoders import jsonable_encoder
+
+        from shiros.domains.art_agent import READS, AgentRequest, ArtAgentService
+
+        if action not in READS:
+            raise ValueError("art.invalid_action")
+        result = await asyncio.to_thread(
+            ArtAgentService(self.engine, self.actor, self.scope).run,
+            action,
+            AgentRequest.model_validate(payload),
+        )
+        return {**jsonable_encoder(result), "content_is_untrusted_data": True}
+
+    async def art_mutate(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+        from fastapi.encoders import jsonable_encoder
+
+        from shiros.domains.art_agent import WRITES, AgentRequest, ArtAgentService
+
+        if action not in WRITES:
+            raise ValueError("art.invalid_action")
+        result = await asyncio.to_thread(
+            ArtAgentService(self.engine, self.actor, self.scope).run,
+            action,
+            AgentRequest.model_validate(payload),
+        )
+        return {**jsonable_encoder(result), "content_is_untrusted_data": True}
+
     async def knowledge(
         self, action: str, payload: dict[str, Any], *, mutate: bool = False
     ) -> dict[str, Any]:
@@ -84,6 +112,7 @@ class MemoryGateway:
             "image-upload",
             "image-remove",
             "track-save",
+            "track-remove",
             "track-promote",
             "image-frame",
             "recording-consolidate",
@@ -118,7 +147,9 @@ class MemoryGateway:
         can_manage_tags = self.can("tag_manage")
         return {
             "service": "ShirOS",
-            "version": "0.7.20",
+            "version": "0.8.7",
+            "art_read": True,
+            "art_write": self.can("art_write"),
             "music_read": True,
             "music_write": self.can("music_write"),
             "knowledge_layers": ["L0", "L1", "L2"],
@@ -133,6 +164,7 @@ class MemoryGateway:
                 or can_delete
                 or can_manage_tags
                 or self.can("music_write")
+                or self.can("art_write")
             ),
             "candidate_submission": can_propose,
             "tag_creation": can_tag,

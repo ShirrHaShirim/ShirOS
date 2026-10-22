@@ -74,11 +74,12 @@ def add_history(s: Any, item: dict[str, Any], rating: int = 6) -> dict[str, Any]
     """Attach every kind of owner material one merge has to carry forward."""
     item = run(
         s,
-        "review",
+        "review" if item["kind"] == "recording" else "review-history-add",
         id=item["id"],
         revision=item["revision"],
         rating=rating,
         comment="Synthetic duplicate rating",
+        **({} if item["kind"] == "recording" else {"historical_date": "2026-01-01"}),
     )["item"]
     item = run(
         s,
@@ -203,7 +204,7 @@ def test_merge_commit_moves_favourites_history_and_maps_the_old_id(
     assert [row["title"] for row in item["tracks"]] == ["Kept track", "Duplicate track"]
     assert [(row["disc"], row["position"]) for row in item["tracks"]] == [(1, 1), (1, 2)]
     assert [row["rating"] for row in item["reviews"]] == [6]
-    assert item["rating"] == 6
+    assert item["rating"] is None and item["legacy_rating"] == 6
     assert [row["library"] for row in item["memberships"]] == ["featured"]
     assert [row["actual_seconds"] for row in item["listening"]] == [180]
     assert [row["url"] for row in item["sources"]] == ["https://example.test/synthetic"]
@@ -1365,11 +1366,12 @@ def test_delete_requires_confirmation_and_refuses_personal_material(
     rated = album(s, "Synthetic rated album", [recording(s, "Synthetic rated audio")])
     rated = run(
         s,
-        "review",
+        "review-history-add",
         id=rated["id"],
         revision=rated["revision"],
         rating=6,
         comment="Synthetic rating kept for deletion checks",
+        historical_date="2026-01-01",
     )["item"]
     linked = recording(s, "Synthetic linked audio")
     album(s, "Synthetic delete album", [linked])
@@ -1423,7 +1425,7 @@ def test_delete_requires_confirmation_and_refuses_personal_material(
         == 1
     )
     # Refused records keep their own material and stay browsable.
-    assert run(s, "detail", id=rated["id"])["item"]["rating"] == 6
+    assert run(s, "detail", id=rated["id"])["item"]["legacy_rating"] == 6
     assert run(s, "detail", id=linked["id"])["item"]["id"] == linked["id"]
     assert run(s, "detail", id=credited["id"])["item"]["id"] == credited["id"]
     assert run(s, "list", kind="recording", query="Synthetic deletable")["total"] == 0

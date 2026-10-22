@@ -94,7 +94,7 @@ async def main() -> None:
                     payload = json.loads(block.text)
                 assert "error" not in payload, name
                 if name == "status":
-                    assert payload["version"] == "0.7.14"
+                    assert payload["version"] == "0.7.20"
     print("MCP initialize, tools/list, status, list_tags, search and bounded context passed.")
 
 

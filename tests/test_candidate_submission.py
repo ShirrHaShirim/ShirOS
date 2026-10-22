@@ -46,6 +46,7 @@ def test_submission_idempotency_and_human_approval(db_engine: Engine, tmp_path: 
         db_engine, proposer, scope, "Synthetic draft", "Synthetic health proposal note", request
     )
     assert result["status"] == "pending"
+    assert result["memory_id"] == ""
     assert (
         submit(
             db_engine, proposer, scope, "Synthetic draft", "Synthetic health proposal note", request
@@ -63,11 +64,15 @@ def test_submission_idempotency_and_human_approval(db_engine: Engine, tmp_path: 
     memory = review.approve(scope, candidate.id)
     assert memory.provenance.level == "model_guess" and not memory.provenance.verified
     assert proposal_status(db_engine, proposer, scope, request)["status"] == "approved"
+    assert proposal_status(db_engine, proposer, scope, request)["memory_id"] == str(
+        memory.memory_id
+    )
     with db_engine.connect() as connection:
         services = build_shared_memory(db_engine, DatabasePermissions(connection))
         assert len(asyncio.run(services.retrieval.search(proposer, query))) == 1
     review.revoke(scope, candidate.source_id)
     assert proposal_status(db_engine, proposer, scope, request)["status"] == "invalidated"
+    assert proposal_status(db_engine, proposer, scope, request)["memory_id"] == ""
     with pytest.raises(PermissionError, match="revoked"):
         submit(
             db_engine, proposer, scope, "Synthetic draft", "Synthetic health proposal note", uuid4()

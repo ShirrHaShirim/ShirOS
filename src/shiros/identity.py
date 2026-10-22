@@ -38,6 +38,7 @@ RIGHTS = {
             "memory_delete",
             "tag_manage",
             "music_write",
+            "art_write",
         }
     ),
     Role.REVIEWER: frozenset({"read", "review", "approve", "write"}),
@@ -82,15 +83,15 @@ class DatabasePermissions:
             return False
         if action in RIGHTS[Role(role)]:
             return True
-        if action != "music_write":
+        if action not in {"music_write", "art_write"}:
             return False
         return bool(
             self.connection.scalar(
                 text(
                     "SELECT 1 FROM client_capability_grants WHERE actor_id=:a AND scope_id=:s "
-                    "AND capability='music_write'"
+                    "AND capability=:capability"
                 ),
-                {"a": actor, "s": scope},
+                {"a": actor, "s": scope, "capability": action},
             )
         )
 

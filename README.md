@@ -2,7 +2,9 @@
 
 **Personal Knowledge OS / Shared Memory Core** — 以 PostgreSQL 为权威存储、面向多 AI 客户端的个人知识基础设施。
 
-当前源码版本：**0.7.20**。Python ≥ 3.12 · FastAPI · SQLAlchemy Core · PostgreSQL 16 · pgvector · MCP。
+当前源码版本：**0.8.7**。Python ≥ 3.12 · FastAPI · SQLAlchemy Core · PostgreSQL 16 · pgvector · MCP。
+
+v0.8.7 改进音乐关联搜索，使用事务版本校验的邻接索引，避免每次输入重建整库闭包；提供非音乐艺术库 MCP 建档、修改、可恢复删除与合并。详见 [v0.8.7 工作报告](docs/v0.8.7-report.md) 与 [艺术库 Agent 接口](docs/art-agent-mcp.md)。
 
 2026-10-19：导入、详情、聆听与跨库列表提速，图片编码移出写锁，长文本处理使用独立进程；聆听页重新排布，日常补图补数据不再逐次备份。见 [v0.7.20 工作报告](docs/v0.7.20-report.md)。
 
@@ -17,7 +19,8 @@
 | Music | Work / Recording / Release / Track 独立身份；人物、组合、组织、关系、分类、评价历史与图片 |
 | Files & Conversations | 原件文件库、官方 JSON/ZIP 导入、按会话授权的增量采集；附件与正文独立授权 |
 | Workbench | 本机网页工作台、中英文界面、受保护图片读取、嵌套音乐浏览 |
-| MCP | 22 个工具；stdio 与受认证的本机 Streamable HTTP，服务端绑定身份和 scope |
+| Art Library | 文学原文／译文、电影与剧集、绘画、装置、摄影、建筑、戏剧；共享人物与跨领域关联 |
+| MCP | 24 个工具；stdio 与受认证的本机 Streamable HTTP，服务端绑定身份和 scope；音乐与艺术写入独立授权 |
 | Windows Desktop | pywebview / PyInstaller / Inno Setup；full/core 功能模式与独立数据目录 |
 
 0.7.20 继续改进图遍历和快照复用：整库副本导入 100 条新发行由 53.9 秒降至 2.8 秒。图片编码移出写锁，导入预览与状态查询可在写入期间返回；精选、常听先取集合再筛选。
