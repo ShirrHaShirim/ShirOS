@@ -50,7 +50,11 @@ class ReviewAuthority:
         ):
             raise PermissionError("permission.review_denied")
         for value in request_texts(request):
-            if not self.privacy.is_persistence_allowed(PrivacyInput(text=value, reviewed=True)):
+            from shiros.content_reviewer import inspect_fields, preserves_approved
+
+            if preserves_approved():
+                inspect_fields(value)
+            elif not self.privacy.is_persistence_allowed(PrivacyInput(text=value, reviewed=True)):
                 raise PermissionError("privacy.persistence_denied")
         now = time.monotonic()
         self._approvals = {

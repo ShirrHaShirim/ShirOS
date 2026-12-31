@@ -33,6 +33,7 @@ class BackupManager:
         self.settings = settings
         self.output_root = output_root.resolve()
         self.url = settings.database_url()
+        self.removed_backup_count = 0
 
     def create_backup(self) -> Path:
         self.output_root.mkdir(parents=True, exist_ok=True)
@@ -74,6 +75,8 @@ class BackupManager:
                 ],
                 env,
             )
+            # A failed dump or unreadable catalog must leave the last good backup intact.
+            self._run("pg_restore", ["--list", str(archive)], env)
             digest = _sha256(archive)
             manifest = {
                 "format": _FORMAT,
@@ -94,20 +97,44 @@ class BackupManager:
         return archive
 
     def prune_backups(self, root: Path | None = None) -> list[Path]:
-        """Keep the two newest PostgreSQL archives and remove older archive pairs."""
+        """Keep the newest completed backup of this database, including across batches."""
         root = (root or self.output_root).resolve()
         if not self.output_root.is_relative_to(root):
             raise ValueError("Retention root must contain the backup directory")
-        archives = []
-        for path in root.rglob("*.dump"):
-            if path.is_symlink() or not path.resolve().is_relative_to(root):
+        archives: list[tuple[datetime, Path, str]] = []
+        for path in root.rglob("shiros-*.dump"):
+            # The manifest is published last. A concurrent pg_dump can already have
+            # a PGDMP header while most of its data is still unwritten.
+            manifest_path = path.with_suffix(".json")
+            if path.is_symlink() or manifest_path.is_symlink():
                 continue
-            with path.open("rb") as handle:
-                if handle.read(5) == b"PGDMP":
-                    archives.append(path)
-        archives.sort(key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True)
+            try:
+                if path.resolve() != path:
+                    continue
+                manifest = _read_manifest(manifest_path)
+                if (
+                    manifest.get("format") != _FORMAT
+                    or manifest.get("database_target") != self._database_target()
+                    or manifest.get("archive_size") != path.stat().st_size
+                ):
+                    continue
+                created = datetime.fromisoformat(manifest["created_at"])
+                digest = manifest["sha256"]
+                if created.tzinfo is None or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                    continue
+                with path.open("rb") as handle:
+                    if handle.read(5) == b"PGDMP":
+                        archives.append((created, path, digest))
+            except (KeyError, OSError, TypeError, ValueError):
+                continue
+        if len(archives) < 2:
+            return []
+        archives.sort(reverse=True)
+        _, newest, checksum = archives[0]
+        if _sha256(newest) != checksum:
+            raise ValueError("Newest backup checksum mismatch. Previous backups retained.")
         removed = []
-        for archive in archives[2:]:
+        for _, archive, _ in archives[1:]:
             for path in (
                 archive,
                 archive.with_suffix(".json"),
@@ -116,6 +143,7 @@ class BackupManager:
                 if path.exists() and not path.is_symlink() and path.resolve().is_relative_to(root):
                     path.unlink()
             removed.append(archive)
+        self.removed_backup_count += len(removed)
         return removed
 
     def _database_target(self) -> dict[str, str | int | None]:

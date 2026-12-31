@@ -4,6 +4,7 @@ import re
 from enum import StrEnum
 from typing import Protocol
 
+from shiros.core.content_fields import PRIVATE_ID, decoded, phone_view, url_has_credentials
 from shiros.core.schemas import Schema
 from shiros.text_processing import remember
 
@@ -73,8 +74,10 @@ PHONE = re.compile(
     r"(?!\w)"
 )
 SECRET = re.compile(
-    r"(?i)(?:\b(?:api[_ -]?key|token|password|passwd|secret|cookie|authorization)\b"
+    r"(?i)(?:\b(?:api[_ -]?key|token|password|passwd|client[_ -]?secret|cookie|authorization)\b"
     r"\s*[:=]\s*[^\r\n]+|\bBearer\s+\S+|\bsk-[\w-]{8,}"
+    r"|\bsecret\s*=\s*[^\r\n]+|(?m:^\s*secret\s*:\s*[^\r\n]+)"
+    r"|\bsecret\s*:\s*[A-Za-z0-9_+/=-]{16,}"
     r"|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?"
     r"-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)"
 )
@@ -93,23 +96,30 @@ class RuleBasedPrivacyPolicy:
     """
 
     def classify_sensitivity(self, text: str) -> Sensitivity:
-        if SECRET.search(text):
+        if SECRET.search(decoded(text)) or url_has_credentials(text):
             return Sensitivity.SECRET
-        if EMAIL.search(text) or PHONE.search(text):
+        if (
+            EMAIL.search(decoded(text))
+            or PHONE.search(phone_view(decoded(text)))
+            or PRIVATE_ID.search(decoded(text))
+        ):
             return Sensitivity.PERSONAL
         return Sensitivity.ORDINARY
 
     def classify_confidentiality(self, value: PrivacyInput) -> Confidentiality:
         if not value.source_persistence_allowed or CONFIDENTIAL.search(value.text):
             return Confidentiality.RESTRICTED
-        if SECRET.search(value.text):
+        if SECRET.search(decoded(value.text)) or url_has_credentials(value.text):
             return Confidentiality.RESTRICTED
         return Confidentiality.STANDARD if value.reviewed else Confidentiality.UNKNOWN
 
     def redact(self, text: str) -> str:
         text = SECRET.sub("[REDACTED_SECRET]", text)
         text = EMAIL.sub("[REDACTED_EMAIL]", text)
-        return PHONE.sub("[REDACTED_PHONE]", text)
+        view = phone_view(text)
+        for match in reversed(list(PHONE.finditer(view))):
+            text = text[: match.start()] + "[REDACTED_PHONE]" + text[match.end() :]
+        return PRIVATE_ID.sub("[REDACTED_PRIVATE_ID]", text)
 
     def generalize(self, text: str) -> str:
         return AMOUNT.sub("[AMOUNT]", text)

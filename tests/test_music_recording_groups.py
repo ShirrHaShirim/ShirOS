@@ -1,10 +1,11 @@
 """Explicit recording containment, reuse, lazy reads and opt-in track promotion."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from test_music import run, service
 from test_music_image_framing import image_data
 from test_music_recording_units import credit, save
@@ -66,6 +67,66 @@ def test_recording_release_lookup_unions_direct_and_track_links_without_duplicat
     assert (
         run(s, "list", kind="release", recording_id=wanted["id"], query="Track-only")["total"] == 1
     )
+
+
+@pytest.mark.integration
+def test_release_lists_keep_identical_recording_sets_adjacent(
+    db_engine: Engine, tmp_path: Path
+) -> None:
+    s = service(db_engine, tmp_path)
+    first = save(s, "recording", "Same set A")
+    second = save(s, "recording", "Same set B")
+    third = save(s, "recording", "Different set")
+
+    def release(title: str, recordings: list[dict], reverse_tracks: bool = False):
+        track_recordings = list(reversed(recordings)) if reverse_tracks else recordings
+        return save(
+            s,
+            "release",
+            title,
+            [credit(recording, "recording") for recording in recordings],
+            tracks=[
+                {
+                    "title": f"{title} track {index}",
+                    "position": index,
+                    "relations": [credit(recording, "recording")],
+                }
+                for index, recording in enumerate(track_recordings, 1)
+            ],
+        )
+
+    a1 = release("A one", [first, second])
+    b1 = release("B one", [third])
+    a2 = release("A two", [first, second])
+    a3 = release("A three", [first, second], reverse_tracks=True)
+    c1 = release("C one", [first])
+    with db_engine.begin() as c:
+        for release_item, day in ((a1, 5), (b1, 4), (a2, 3), (a3, 2), (c1, 1)):
+            c.execute(
+                text("UPDATE music_objects SET created_at=:at WHERE id=:id"),
+                {"at": datetime(2026, 1, day, tzinfo=UTC), "id": release_item["id"]},
+            )
+
+    flat = run(s, "list", kind="release", limit=20, sort="newest")
+    assert [item["id"] for item in flat["items"]] == [
+        a1["id"],
+        b1["id"],
+        a2["id"],
+        a3["id"],
+        c1["id"],
+    ]
+    grouped = run(s, "list", kind="release", limit=20, sort="newest", group_releases=True)
+    assert [item["id"] for item in grouped["items"]] == [
+        a1["id"],
+        a2["id"],
+        a3["id"],
+        b1["id"],
+        c1["id"],
+    ]
+    assert grouped["total"] == flat["total"] == 5
+    # A targeted search stays flat and opens the requested release directly.
+    searched = run(s, "list", kind="release", query="A two", limit=20, group_releases=True)
+    assert [item["id"] for item in searched["items"]] == [a2["id"]]
 
 
 @pytest.mark.integration

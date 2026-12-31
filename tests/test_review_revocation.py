@@ -207,7 +207,7 @@ def test_pending_intake_revoke_invalidates_candidate_and_clears_queue(
     db_engine: Engine, tmp_path: Path
 ) -> None:
     workflow, scope = setup(db_engine, tmp_path)
-    (tmp_path / "pending-revoke.md").write_text("Synthetic health source", encoding="utf-8")
+    (tmp_path / "pending-revoke.md").write_text("My private health record", encoding="utf-8")
     candidate = workflow.stage(scope, workflow.preview(scope, "pending-revoke.md").id)
     assert [item.id for item in workflow.queue(scope)] == [candidate.id]
 

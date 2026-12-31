@@ -54,6 +54,14 @@
   .art-details-layout .art-detail-clip>.film-detail-panel {transition:none;animation:none;}
 }
 /* Progress overlays reserve no space and never hide existing content. */
+.workspace-load-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 0;
+  color: var(--muted);
+}
+.view:has(> .workspace-load-status) > :not(.workspace-load-status) { display: none !important; }
 .view{position:relative}
 .view.shiros-ui-busy::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;z-index:20;pointer-events:none;border-radius:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);background-size:45% 100%;background-repeat:no-repeat;animation:shiros-request-progress 1s ease-in-out infinite}
 @keyframes shiros-request-progress{from{background-position:-80% 0}to{background-position:180% 0}}

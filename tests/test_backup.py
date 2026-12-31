@@ -101,10 +101,9 @@ def test_backup_restore_preserves_synthetic_history(db_engine: Engine, tmp_path:
                 VALUES (:id,:scope_id,:schema_version,:created_at,:source_id,:observed_at,
                  :created_by,:fact_level,:verified,:confidence,:sensitivity,:confidentiality,
                  :persistence_allowed,:reviewed_by,:policy_version,:entity_id,:record_id,
-                 'memory.created', (SELECT value + 1 FROM event_clock WHERE id=1))"""),
+                 'memory.created', nextval('event_sequence'))"""),
             {**base, "id": event_id, "entity_id": entity_id, "record_id": memory_id},
         )
-        connection.execute(text("UPDATE event_clock SET value=value+1 WHERE id=1"))
         connection.execute(
             text("""INSERT INTO memories
             (id,scope_id,schema_version,created_at,source_id,observed_at,created_by,

@@ -9,7 +9,7 @@ from uuid import UUID
 from pgvector import Vector
 from sqlalchemy import text
 
-from shiros.adapters.database.records import row_data
+from shiros.adapters.database.records import memory_row_data, row_data
 from shiros.adapters.providers.memory_mock import DIMENSIONS, MODEL
 from shiros.core.memory import Memory
 from shiros.core.permissions import AccessRequest
@@ -63,8 +63,11 @@ class RetrievalService:
                         text(
                             f"SELECT * FROM memories WHERE {field}=:id AND scope_id=:scope "
                             "AND persistence_allowed AND confidentiality='standard' "
-                            "AND " + visible_memory("memories") + " "
-                            "ORDER BY revision DESC LIMIT 1"
+                            "AND "
+                            + visible_memory(
+                                "memories", include_operational=True, include_superseded=True
+                            )
+                            + " ORDER BY revision DESC LIMIT 1"
                         ),
                         {"id": memory_id, "scope": scope_id},
                     )
@@ -73,7 +76,7 @@ class RetrievalService:
                 )
                 if row is None or not self.safe(row["text"]):
                     return None
-                return Memory.model_validate(row_data(dict(row)))
+                return Memory.model_validate(memory_row_data(connection, dict(row)))
 
         return await asyncio.to_thread(read)
 
@@ -93,7 +96,7 @@ class RetrievalService:
                             "AND rv.target_id=sources.id) "
                             "AND EXISTS (SELECT 1 FROM memories m WHERE "
                             "m.source_id=sources.id AND m.scope_id=sources.scope_id AND "
-                            + visible_memory()
+                            + visible_memory(include_operational=True, include_superseded=True)
                             + ")"
                         ),
                         {"id": source_id, "scope": scope_id},
@@ -219,7 +222,24 @@ class RetrievalService:
 
         def read() -> list[dict[str, Any]]:
             with self.memory.engine.connect() as connection:
-                return [dict(row) for row in connection.execute(statement, params).mappings()]
+                rows = [dict(row) for row in connection.execute(statement, params).mappings()]
+                if layer is None:
+                    for row in rows:
+                        state = (
+                            connection.execute(
+                                text(
+                                    "SELECT fact_level,verified,confidence,stability,"
+                                    "superseded_by,disputed FROM memory_evidence_state "
+                                    "WHERE scope_id=:s AND memory_id=:m"
+                                ),
+                                {"s": row["scope_id"], "m": row["memory_id"]},
+                            )
+                            .mappings()
+                            .first()
+                        )
+                        if state:
+                            row.update(state)
+                return rows
 
         return await asyncio.to_thread(read)
 

@@ -98,6 +98,48 @@ async def test_agent_capability_is_separate_scoped_and_revocable(db_engine: Engi
 
 
 @pytest.mark.integration
+def test_art_ranked_list_keeps_domain_filters_and_explicit_sort(db_engine, tmp_path, monkeypatch):
+    from shiros import domain_search
+
+    _, owner = services(db_engine, tmp_path)
+    art = ArtAgentService(db_engine, owner.actor, owner.scope)
+    correct = make(art, title="Estuary", personal_notes="Private art note")
+    make(art, domain="film", title="Estuary")
+    monkeypatch.setattr(domain_search, "expand_query", lambda _: "Estuary")
+    observed = []
+
+    def encode(texts):
+        observed.extend(texts)
+        return [[1.0] for _ in texts]
+
+    monkeypatch.setattr(domain_search, "encode_passages", encode)
+    monkeypatch.setattr(domain_search, "encode_query", lambda _: [1.0])
+    monkeypatch.setattr(domain_search, "score_pairs", lambda q, texts: [1.0] * len(texts))
+    result = run(art, "list", fields={"query": "where a river meets the sea", "mode": "deep"})
+    assert result["search"]["mode"] == "deep"
+    assert [str(i["id"]) for i in result["items"]] == [str(correct["id"])]
+    assert result["total"] == 1 and all("Private art note" not in p for p in observed)
+    native = run(art, "list", fields={"query": "Estuary", "sort": "title_asc"})
+    assert native["total"] == 1 and "search" not in native
+
+    # A full native head can still gain a rewritten match. Native records that
+    # spill out of the ranking window must remain pageable exactly once.
+    from shiros.domains import art_agent
+
+    monkeypatch.setattr(art_agent, "DOMAIN_POOL_LIMIT", 3)
+    monkeypatch.setattr(domain_search, "DOMAIN_POOL_LIMIT", 3)
+    literal = [make(art, title=f"Sable {i}")["id"] for i in range(4)]
+    paged = [
+        run(art, "list", fields={"query": "Sable", "offset": off, "limit": 2})
+        for off in (0, 2, 4)
+    ]
+    all_ids = [str(item["id"]) for pg in paged for item in pg["items"]]
+    assert all(pg["total"] == 5 for pg in paged)
+    assert len(all_ids) == len(set(all_ids)) == 5
+    assert set(all_ids) == {str(i) for i in [correct["id"], *literal]}
+
+
+@pytest.mark.integration
 def test_all_domains_patch_and_reversible_deletion(db_engine: Engine, tmp_path: Path):
     _, owner = services(db_engine, tmp_path)
     s = ArtAgentService(db_engine, owner.actor, owner.scope)

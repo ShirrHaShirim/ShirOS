@@ -81,3 +81,45 @@ def test_failed_call_never_reveals_output(monkeypatch: pytest.MonkeyPatch) -> No
         McodeConnector().tools()
     assert str(failure.value) == "connector.failed"
     assert "secret" not in str(failure.value)
+
+
+@pytest.mark.parametrize("mode", ["light", "medium", "deep"])
+async def test_ranked_discovery_uses_one_catalog_and_keeps_diagnostics(monkeypatch, mode):
+    from shiros.adapters.mcp import connector_server
+
+    bridge = McodeConnector()
+    catalog = {
+        "tools": [
+            {"tool_name": "calendar_list", "description": "List events"},
+            {"tool_name": "draw_image", "description": "Create an illustration"},
+        ],
+        "partial": True, "provider_failures": ["offline-provider"],
+    }
+    calls = []
+
+    def discover(args):
+        calls.append(args)
+        return catalog
+
+    def rank(query, requested_mode, recall, *, limit):
+        assert requested_mode == mode and limit == 100
+        first = recall(query, 1)
+        assert first[0].title == "draw_image"
+        assert recall("calendar", 1)[0].title == "calendar_list"
+        return [row.item for row in first], {"requested_mode": requested_mode}
+
+    monkeypatch.setattr(bridge, "_run", discover)
+    monkeypatch.setattr(connector_server, "search_domain", rank)
+    server = connector_server.create_connector_server(bridge)
+    args = {"keyword": "illustration"}
+    if mode != "deep":
+        args["mode"] = mode
+    response = (await server.call_tool("mcode_connector_tools", args)).structured_content
+    assert response["tools"] == catalog["tools"][1:]
+    assert response["partial"] and response["provider_failures"] == catalog["provider_failures"]
+    assert response["search_info"] == {"requested_mode": mode}
+    assert calls == [["connector", "tools"]]
+
+    plain = (await server.call_tool("mcode_connector_tools", {})).structured_content
+    assert plain == catalog
+    assert calls == [["connector", "tools"], ["connector", "tools"]]

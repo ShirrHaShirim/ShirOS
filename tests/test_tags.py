@@ -4,7 +4,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, event
 from test_candidate_submission import actor, workflow
 
 from shiros.candidate_submission import submit
@@ -72,6 +72,36 @@ def test_library_multitag_visibility_and_pagination(db_engine: Engine, tmp_path:
     page = library(db_engine, owner, scope, limit=1)
     assert page["total"] == 2 and page["items"][0]["memory_id"] == str(other.memory_id)
     assert page["items"][0]["title"] == "Second"
+    preview = library(db_engine, owner, scope, limit=1, preview_chars=7)
+    assert preview["total"] == page["total"]
+    assert preview["items"][0]["memory_id"] == page["items"][0]["memory_id"]
+    assert preview["items"][0]["text"] == page["items"][0]["text"][:7]
+    assert preview["items"][0]["text_length"] == len(page["items"][0]["text"])
+    assert preview["items"][0]["truncated"] is True
+    assert preview["items"][0]["source_records"] == []
+    statements = []
+
+    def record_query(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    event.listen(db_engine, "before_cursor_execute", record_query)
+    try:
+        batch = library(db_engine, owner, scope, preview_chars=7)
+    finally:
+        event.remove(db_engine, "before_cursor_execute", record_query)
+    assert len(statements) <= 7
+    full = library(db_engine, owner, scope)
+    for small, complete in zip(batch["items"], full["items"], strict=True):
+        assert {
+            key: value
+            for key, value in small.items()
+            if key not in {"text", "text_length", "truncated", "source_records"}
+        } == {
+            key: value for key, value in complete.items() if key not in {"text", "source_records"}
+        }
+    assert library(db_engine, owner, scope, limit=1) == page
+    with pytest.raises(ValueError, match="request.invalid"):
+        library(db_engine, owner, scope, preview_chars=0)
     assert library(db_engine, owner, scope, untagged=True)["total"] == 1
     assert library(db_engine, owner, scope, untagged=True)["items"][0]["memory_id"] == str(
         other.memory_id

@@ -1,0 +1,49 @@
+.assistant-handoff {
+  width:min(574px,calc(100vw - 28px)); max-width:100%; max-height:calc(100dvh - 34px); overflow:hidden;
+  box-sizing:border-box; padding:0; color:var(--ink); background:var(--paper);
+  border:1px solid var(--line); border-radius:16px; box-shadow:0 18px 70px #12203130;
+  font:400 13px/1.55 var(--ui-font,"Segoe UI","Microsoft YaHei",sans-serif);
+}
+.assistant-handoff[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto }
+.assistant-handoff::backdrop { background:#12151b5e; backdrop-filter:blur(5px) }
+.assistant-handoff [hidden],.assistant-handoff :is(.ah-status,.ah-note,.ah-recipient):empty,
+.assistant-handoff .ah-line:has(.ah-status:empty) { display:none!important }
+.assistant-handoff :is(header,footer),.assistant-handoff .ah-actions,.assistant-handoff .ah-line,
+.assistant-handoff .ah-field>span { display:flex; align-items:center; justify-content:space-between; gap:12px }
+.assistant-handoff header { padding:14px 19px 10px 22px }
+.assistant-handoff h2 { font:600 17px/1.45 var(--ui-font,sans-serif); margin:0 }
+.assistant-handoff p { margin:0; overflow-wrap:anywhere; font-size:12px }
+.assistant-handoff :is(.ah-origin,.ah-guide,.ah-note,.model-orchestrator small) { color:var(--muted) }
+.assistant-handoff .ah-body { display:grid; padding:0 22px 18px; gap:13px; overflow:auto; overscroll-behavior:contain }
+.assistant-handoff :is(.ah-body,.ah-field,.ah-native,.ah-slots,.ah-account) { grid-template-columns:minmax(0,1fr); min-width:0 }
+.assistant-handoff .ah-field { display:grid; gap:6px; font-weight:550 }
+.assistant-handoff .ah-field small { font-size:11px; font-weight:400; color:var(--muted); font-variant-numeric:tabular-nums }
+.assistant-handoff .ah-native { display:grid; gap:10px }
+.assistant-handoff .ah-slots { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:12px }
+.assistant-handoff :is(select,textarea) {
+  min-width:0; border:1px solid var(--line); background:var(--paper); color:var(--ink); width:100%; margin:0;
+  box-sizing:border-box; border-radius:9px; font:400 13px/1.65 var(--ui-font,sans-serif); padding:7px 10px;
+}
+.assistant-handoff select { min-height:36px; text-overflow:ellipsis }
+.assistant-handoff textarea { resize:vertical; min-height:94px; max-height:50dvh; padding:10px 12px }
+.assistant-handoff .ah-field small.ah-error,.assistant-handoff .ah-status { color:var(--danger) }
+.assistant-handoff footer { padding:13px 22px 16px; border-top:1px solid var(--line); flex-wrap:wrap }
+.assistant-handoff .ah-recipient { flex:1 1 185px; font-size:12px; max-height:74px; overflow:auto }
+.assistant-handoff .ah-actions { flex:none; gap:8px; margin-left:auto }
+.assistant-handoff button { border-radius:9px; font:500 13px/1.5 var(--ui-font,sans-serif); padding:7px 13px; cursor:pointer; white-space:nowrap }
+.assistant-handoff .ah-close,.assistant-handoff .ah-retry { background:transparent; border:0; color:var(--muted); padding:2px 8px }
+.assistant-handoff .ah-close { font-size:20px; line-height:26px }
+.assistant-handoff .ah-retry { color:var(--action-ink,var(--accent)) }
+.assistant-handoff button:disabled { opacity:.45; cursor:default }
+.assistant-handoff :is(.ah-close,.ah-retry,.secondary-button):enabled:hover { background:var(--soft); color:var(--ink) }
+.assistant-handoff :is(select,textarea,button):focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+@media(max-width:480px) {
+  .assistant-handoff header,.assistant-handoff footer,.assistant-handoff .ah-body { padding-inline:15px }
+  .assistant-handoff .ah-slots { grid-template-columns:minmax(0,1fr) }
+  .assistant-handoff .ah-recipient { max-height:52px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .assistant-handoff[open],.assistant-handoff .ah-native:not([hidden]) { animation:ah-open .16s ease-out }
+  .assistant-handoff button { transition:opacity .15s ease,background .15s ease }
+  @keyframes ah-open { from { opacity:0; transform:translateY(5px) } }
+}

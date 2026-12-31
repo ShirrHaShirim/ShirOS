@@ -1,0 +1,23 @@
+.sc-live-team { display:grid; gap:9px; padding:14px; border:1px solid var(--line,#dde1e7); border-radius:14px; background:var(--paper,#fff); color:var(--ink); font-size:14px; max-width:100%; min-width:0; overflow-wrap:anywhere }
+.sc-team-head,.sc-team-actions,.sc-team-list label { display:flex; align-items:center; gap:10px }
+.sc-team-head strong { margin-right:auto }
+.sc-team-head input[type=number] { flex:none; width:62px; box-sizing:border-box; padding:5px 7px; border:1px solid var(--line); background:var(--paper); color:var(--ink); border-radius:7px }
+.sc-team-actions { justify-content:flex-end }
+.sc-live-team .sc-team-list label { padding:7px 9px; margin:3px 0; border-radius:9px; background:var(--soft,#f2f4f8); line-height:1.6; cursor:pointer }
+.sc-team-list label[data-state] { cursor:default }
+.sc-team-list input[type=checkbox] { width:16px; height:16px; flex:none; accent-color:var(--action-ink,#3065ad); margin:0 }
+.sc-team-list label small { margin-left:auto; flex:none }
+.sc-live-team .sc-team-list [data-state=done] small { color:var(--success,#18845a) }
+.sc-live-team .sc-team-list [data-state=running] small { color:var(--action-ink,#3759c2) }
+.sc-live-team small,.sc-team-reason { font-size:12px; color:var(--muted) }
+.sc-live-team .sc-team-actions button { cursor:pointer; padding:7px 12px; background:transparent; border:1px solid var(--line); color:inherit; border-radius:9px; font:inherit }
+.sc-live-team .sc-team-actions button:last-child { background:var(--ink); color:var(--paper) }
+.sc-live-team .sc-team-actions button:disabled { opacity:.4; cursor:default }
+.ai-model-process { margin:8px 0; color:var(--muted); font-size:13px }
+.ai-model-process summary { cursor:pointer }
+.ai-model-process div { white-space:pre-wrap; overflow-wrap:anywhere; max-height:40vh; overflow:auto; margin-block:8px; padding-left:12px; border-left:2px solid var(--line) }
+@media(prefers-reduced-motion:no-preference) {
+  .sc-team-list label,.sc-team-actions button { transition:transform .15s ease,background .18s ease }
+  .sc-team-list label:has(input):hover { transform:translateX(2px) }
+  .sc-team-actions button:enabled:active { transform:scale(.96) }
+}

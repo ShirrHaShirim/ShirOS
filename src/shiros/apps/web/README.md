@@ -1,4 +1,4 @@
-# Local Workbench — 0.8.1
+# Local Workbench — 0.10.1
 
 Music lifecycle controls share the API/MCP transaction and permission boundary. Detail offers merge preview, archive and protected deletion; group classifications are editable. Visible artwork loads lazily with six concurrent requests, paging appends existing cards, and stale responses cannot replace a newer view. See [0.7.20 report](../../../../docs/v0.7.20-report.md).
 
@@ -31,6 +31,13 @@ Library search uses associated names and profile suggestions. In-memory page cac
 last up to 90 seconds and invalidate after successful changes. Facts render before
 slower artwork; profile sections can load independently. UI language changes do not
 translate stored names, notes, reviews or private tags.
+
+## Files
+
+The archive stores opaque bytes; folders add a scope-local hierarchy with named
+create, rename, move and safe delete. Search spans the whole library and reports
+each file's path. Deleting a folder reparents its files and subfolders instead of
+deleting them. Moves and folder mutations append to the file audit.
 
 ## Capture and knowledge
 

@@ -1,0 +1,36 @@
+/* Keep the scrollbar gutter stable while the thumb is hidden. */
+:root {
+  --scrollbar-thumb: color-mix(in srgb, var(--muted, #697486) 65%, transparent);
+}
+
+@supports selector(::-webkit-scrollbar) {
+  *::-webkit-scrollbar {
+    width: 3px;
+    height: 2px;
+  }
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner,
+  *::-webkit-scrollbar-thumb {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+  }
+  .shiros-scroll-active::-webkit-scrollbar-thumb,
+  *::-webkit-scrollbar-thumb:active {
+    background: var(--scrollbar-thumb);
+  }
+  *::-webkit-scrollbar-button {
+    display: none;
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  .shiros-scroll-active {
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}

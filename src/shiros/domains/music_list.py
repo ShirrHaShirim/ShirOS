@@ -24,25 +24,26 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
-from shiros.domains.music_graph import edges
+from shiros.domains import music_graph
 
 
 def _statement(reverse: bool, kinds: Iterable[str] | None) -> str:
-    step = (
-        "SELECT e.a FROM reach JOIN edges e ON e.scope_id=:s AND e.b=reach.node_id"
-        if reverse
-        else "SELECT e.b FROM reach JOIN edges e ON e.scope_id=:s AND e.a=reach.node_id"
+    # Probe the indexed neighbours of each reached node. An `edges` CTE here
+    # would materialize every relation in the scope before the recursion could
+    # start: a single parent-work page paid ~2 s for the whole library's edges.
+    probe = music_graph._prev_nodes("reach.node_id", ":s") if reverse else music_graph._next_nodes(
+        "reach.node_id", ":s"
     )
+    step = "SELECT e.a FROM reach " if reverse else "SELECT e.b FROM reach "
     kind_filter = " AND o.kind=ANY(:kinds)" if kinds else ""
     # Seeds are restricted to live objects because the view's recursion also
     # starts from live objects only; archived objects keep no paths at all.
     return (
-        "WITH RECURSIVE "
-        + edges()
-        + ", seeds AS (SELECT o.id FROM unnest(CAST(:seeds AS uuid[])) AS seed(id) "
-        "JOIN music_objects o ON o.id=seed.id AND o.scope_id=:s), "
-        "reach(node_id) AS (SELECT id FROM seeds UNION "
+        "WITH RECURSIVE reach(node_id) AS ("
+        "SELECT o.id FROM unnest(CAST(:seeds AS uuid[])) AS seed(id) "
+        "JOIN music_objects o ON o.id=seed.id AND o.scope_id=:s UNION "
         + step
+        + probe
         + ") SELECT DISTINCT reach.node_id FROM reach JOIN music_objects o "
         "ON o.id=reach.node_id AND o.scope_id=:s" + kind_filter + " ORDER BY 1"
     )
@@ -137,6 +138,36 @@ TAGGED_WORKS = (
     "ON w.id=l.object_id AND w.scope_id=l.scope_id WHERE l.scope_id=:s "
     "AND l.namespace='tag' AND w.kind='work' AND l.node_id=ANY(:nodes)"
 )
+
+
+def genre_intersection_predicate(
+    c: Connection,
+    scope: UUID,
+    nodes: Iterable[UUID],
+    params: dict[str, object],
+    *,
+    root_works: bool,
+    kinds: Iterable[str] | None,
+) -> str:
+    """Intersect effective classifications on Works before following recordings/releases.
+
+    A release with an orchestral work and a different suite must not match the
+    orchestral-suite lens. Parent-Work inheritance is resolved per predicate first.
+    """
+    common: set[UUID] | None = None
+    for node in dict.fromkeys(nodes):
+        descendants = list(c.scalars(text(TAG_TREE), {"s": scope, "node": node}))
+        linked = list(c.scalars(text(GENRE_WORKS), {"s": scope, "nodes": descendants}))
+        works = set(backward(c, scope, linked, kinds=("work",)))
+        common = works if common is None else common & works
+        if not common:
+            break
+    seeds = sorted(common or ())
+    params["genre_all_scope"] = (
+        forward(c, scope, seeds, kinds=("work",)) if root_works
+        else backward(c, scope, seeds, kinds=kinds)
+    )
+    return "o.id=ANY(:genre_all_scope)"
 
 
 def taxonomy_predicate(

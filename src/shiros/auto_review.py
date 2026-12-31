@@ -1,39 +1,26 @@
 """Server-owned ordinary-content policy; not a semantic privacy guarantee."""
 
 import asyncio
-import re
+import json
 import unicodedata
 from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, Engine, text
 
+from shiros.content_review import local_review, mode
+from shiros.content_reviewer import (
+    POLICY_VERSION,
+    approved_content,
+    inspect_fields,
+)
 from shiros.core.ingestion import MemoryWrite
 from shiros.core.permissions import ExplicitGrantPermissions
-from shiros.core.privacy import AMOUNT, PrivacyInput, RuleBasedPrivacyPolicy, Sensitivity
 from shiros.identity import DatabasePermissions, audit
-from shiros.memory_metadata import store_initial_canonical_title
+from shiros.operational_logs import finalize_new_memory
 from shiros.shared_memory import build_shared_memory
 from shiros.text_processing import CPU_TEXT_CHARS, cpu_task, normalized, remember, text_processing
 
-POLICY_PRINCIPAL = "system:auto-review:ordinary-v1"
-SENSITIVE = re.compile(
-    r"(?i)\b(?:health|medical|diagnos\w*|medication|therapy|depress\w*|anxiety|"
-    r"suicid\w*|pregnan\w*|sexual\w*|religio\w*|politic\w*|salary|income|debt|"
-    r"bank\w*|passport|identity|address|location|relationship|divorc\w*|"
-    r"partner|spouse|family|child\w*|trauma|abuse|legal|lawsuit|criminal|"
-    r"sensitive|personal|private|third.party|uncertain|unknown|"
-    r"christian\w*|muslim|islam\w*|jewish|judaism|buddhis\w*|hindu\w*|atheis\w*|"
-    r"cancer|hiv|aids|diabet\w*|disabil\w*|ethnic\w*|race|nationality|"
-    r"mother|father|parent\w*|sibling\w*|brother|sister|boyfriend|girlfriend)\b|"
-    r"(?i:\b(?:i live|i reside|my home|my friend|my colleague|social security)\b)|"
-    r"健康|医疗|病|药|心理|抑郁|焦虑|自杀|怀孕|性取向|性生活|宗教|政治|"
-    r"工资|薪水|收入|债务|存款|银行|财务|身份证|护照|住址|地址|定位|"
-    r"感情|婚|伴侣|家人|家庭|孩子|创伤|虐待|法律|诉讼|犯罪|敏感|隐私|"
-    r"第三方|不确定|未知|待确认|基督|天主教|伊斯兰|穆斯林|犹太|佛教|印度教|"
-    r"无神论|艾滋|肿瘤|癌|残疾|民族|种族|国籍|我住|我居住|我家在|"
-    r"母亲|父亲|妈妈|爸爸|兄弟|姐妹|哥哥|弟弟|姐姐|妹妹|男友|女友|"
-    r"我朋友|我的朋友|我同事|我的同事|\[REDACTED_|\[AMOUNT\]"
-)
+POLICY_PRINCIPAL = "system:auto-review:owner-privacy-v2"
 
 
 @text_processing
@@ -58,21 +45,18 @@ def _cached_review(value: str) -> str:
 @text_processing
 def _review_value(value: str) -> str:
     """Classify originals before redaction; callers cannot supply this decision."""
-    policy = RuleBasedPrivacyPolicy()
     for content in dict.fromkeys((value, normalized(value))):
-        decision = policy.evaluate(PrivacyInput(text=content, reviewed=True))
-        if not decision.persistence_allowed:
+        try:
+            reasons = inspect_fields(content)
+        except PermissionError:
             return "blocked_privacy"
-        if (
-            decision.sensitivity != Sensitivity.ORDINARY
-            or AMOUNT.search(content)
-            or SENSITIVE.search(content)
-        ):
+        if reasons:
             return "requires_sensitive_review"
         if not content.isascii() and any(
             unicodedata.category(char) in {"Cf", "Co", "Cs"} for char in content
         ):
             return "requires_uncertain_review"
+
     return "auto_approve_ordinary_v1"
 
 
@@ -108,8 +92,34 @@ def approve_new_candidate(
         .one()
     )
     reason = review_reason(*originals, row["title"], row["source_text"], row["original_text"])
-    if reason != "auto_approve_ordinary_v1":
+    selected = mode(connection, scope, "memory")
+    decision = {
+        "reviewer": "deterministic",
+        "policy": POLICY_VERSION,
+        "verdict": "approve" if reason == "auto_approve_ordinary_v1" else "needs_human",
+        "reason_code": reason,
+        "reasons": inspect_fields({"title": row["title"], "body": row["original_text"]}),
+    }
+    if selected == "off":
+        decision.update(verdict="approve", reason_code="library_review_off")
+    elif selected == "local_ai":
+        decision = local_review(
+            connection, {}, {"title": row["title"], "body": row["original_text"]}
+        )
+    connection.execute(
+        text(
+            "INSERT INTO content_review_decisions(id,scope_id,subject_id,library,decision) "
+            "VALUES (:id,:s,:c,'memory',CAST(:decision AS jsonb))"
+        ),
+        {"id": uuid4(), "s": scope, "c": candidate, "decision": json.dumps(decision)},
+    )
+    if decision["verdict"] != "approve":
         return
+    reason = (
+        "library_review_off"
+        if selected == "off"
+        else ("local_ai_ordinary_v2" if selected == "local_ai" else reason)
+    )
     if row["status"] != "pending" or row["revision"] != 1 or row["created_by"] != actor:
         raise ValueError("candidate.auto_review_invalid")
     reviewer: UUID = connection.execute(
@@ -142,10 +152,12 @@ def approve_new_candidate(
         observed_at=row["observed_at"],
         confidence=row["confidence"],
         level=row["fact_level"],
+        stability=row["stability"],
     )
-    approval = services.reviews.approve(reviewer, actor, request)
-    memory = asyncio.run(services.memory._ingest(actor, request, approval, connection))
-    store_initial_canonical_title(connection, memory, row["title"])
+    with approved_content():
+        approval = services.reviews.approve(reviewer, actor, request)
+        memory = asyncio.run(services.memory._ingest(actor, request, approval, connection))
+    memory = finalize_new_memory(connection, scope, actor, memory, dict(row), row["title"])
     connection.execute(
         text("INSERT INTO review_source_links VALUES (:intake,:source) ON CONFLICT DO NOTHING"),
         {"intake": row["source_id"], "source": memory.provenance.source_id},

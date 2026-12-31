@@ -14,6 +14,7 @@ class ContextRequest(Schema):
     project_id: UUID | None = None
     model: str
     token_budget: int = Field(gt=0)
+    search_mode: Literal["light", "medium", "deep"] = "deep"
     related_entities: tuple[UUID, ...] = ()
     scope_ids: tuple[UUID, ...] = ()
     domain: str | None = None
@@ -25,6 +26,10 @@ class ContextItem(Schema):
     provenance: Provenance
     record_id: UUID | None = None
     memory_id: UUID | None = None
+    # Passage offsets are Unicode character indices in the cited memory revision, [start, end).
+    citation: str | None = None
+    start: int | None = Field(default=None, ge=0)
+    end: int | None = Field(default=None, ge=0)
     layer: Literal["snapshot", "summary", "memory", "source"] = "memory"
     rank: int = Field(default=1, ge=1)
     score: float = 0
@@ -42,7 +47,7 @@ class ContextBundle(Schema):
 
 
 class ContextCompiler(Protocol):
-    """Permission filter -> snapshot -> summary -> search -> exact retrieval.
+    """Assemble ranked, authorized passages and explicit sources for a task.
 
     Step Two must rank, deduplicate, budget and preserve provenance.
     """

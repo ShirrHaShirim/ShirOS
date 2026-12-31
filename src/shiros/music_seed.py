@@ -19,7 +19,7 @@ from uuid import UUID, uuid5
 from sqlalchemy import UUID as SQLUUID
 from sqlalchemy import Date, DateTime, Engine, MetaData, Table, text
 
-from shiros.adapters.database.records import insert_record, lock_writes
+from shiros.adapters.database.records import insert_record
 from shiros.core.records import EntityRecord
 from shiros.domains.music import _event, _provenance
 from shiros.domains.music_profiles import identity_id
@@ -39,7 +39,7 @@ COLUMNS = {
     "performance_role",
     "music_profiles": "id data",
     "music_taxonomy": "id namespace name parent_id revision created_at deleted "
-    "derived_only music_class",
+    "derived_only music_class concept",
     "music_taxonomy_links": "object_id namespace node_id",
     "music_reviews": "id object_id rating comment origin created_at rating_max "
     "original_at import_key",
@@ -139,7 +139,9 @@ def import_music_seed(engine: Engine, actor: UUID, scope: UUID, path: Path) -> d
             raise ValueError("desktop.invalid_music_seed")
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     with engine.begin() as c:
-        lock_writes(c)
+        from shiros.domains.music_writes import barrier
+
+        barrier(c, scope)
         c.execute(
             text(
                 "CREATE TABLE IF NOT EXISTS desktop_seed_receipts (scope_id uuid PRIMARY KEY, "

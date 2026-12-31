@@ -5,6 +5,8 @@ import io
 import json
 import zipfile
 from pathlib import Path
+from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,7 +15,7 @@ from test_review_workflow import setup
 
 from shiros.apps.workbench import create_workbench
 from shiros.conversation_import import conversation_files
-from shiros.file_library import FileLibrary, FileRequest, safe_filename
+from shiros.file_library import FileLibrary, FileRequest, safe_filename, safe_folder_name
 from shiros.markdown_export import memory_markdown
 
 
@@ -71,6 +73,63 @@ def test_conversation_branches_and_zip() -> None:
         conversation_files(b"invalid zip", "export.zip")
 
 
+
+@pytest.mark.integration
+def test_file_types_and_sort_across_pages(
+    db_engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from shiros import domain_search
+    from shiros.rag_model import RagModelUnavailable
+
+    def unavailable(*_: object) -> None:
+        raise RagModelUnavailable()
+
+    monkeypatch.setattr(domain_search, "encode_passages", unavailable)
+    workflow, scope = setup(db_engine, tmp_path)
+    with db_engine.begin() as c:
+        files = FileLibrary(db_engine, workflow.identity.current(c), scope)
+
+        def run(action: str, **args: Any) -> dict[str, Any]:
+            return files.run(action, FileRequest(**args), connection=c)
+
+        folder = run("folder-create", name="Nested")["id"]
+        for i in range(110):
+            run(
+                "upload",
+                filename=f"sample{i:03}.PNG",
+                data=base64.b64encode(bytes(i)).decode(),
+                folder_id=folder if i == 109 else None,
+            )
+        run("upload", filename="sample.pdf", data="YQ==")
+        run("upload", filename="sample", data="Yg==")
+        for mode in (None, "light"):
+            results = [
+                run(
+                    "list",
+                    query="sample",
+                    mode=mode,
+                    file_type="image",
+                    sort_by="size",
+                    sort_dir="asc",
+                    limit=50,
+                    offset=offset,
+                )
+                for offset in (0, 50, 100)
+            ]
+            assert all(page["total"] == 110 and not page["folders"] for page in results)
+            rows = [item for page in results for item in page["items"]]
+            assert [row["size"] for row in rows] == list(range(110))
+            assert rows[-1]["folder_path"][0]["name"] == "Nested"
+        root = run("list", file_type="image", sort_by="name", sort_dir="desc", limit=50, offset=100)
+        assert root["total"] == 109 and [f["id"] for f in root["folders"]] == [folder]
+        assert [f["filename"] for f in root["items"]] == [
+            f"sample{i:03}.PNG" for i in range(8, -1, -1)
+        ]
+        assert [f["filename"] for f in run("list", file_type="other")["items"]] == ["sample"]
+        assert run("list", file_type="document")["total"] == 1
+        assert run("list", folder_id=folder, file_type="document")["total"] == 0
+
+
 def test_markdown_utf8_and_filename() -> None:
     result = memory_markdown(
         {
@@ -82,6 +141,79 @@ def test_markdown_utf8_and_filename() -> None:
     )
     assert "# 记忆 标题" in result and "完整正文\n# 原标题" in result and "证据" in result
     assert "/" not in safe_filename("../../bad/file.txt")
+
+
+def test_folder_names_are_normalized_and_reject_paths() -> None:
+    assert safe_folder_name("  项目  ") == "项目"
+    assert safe_folder_name("A  B") == "A B"
+    for bad in ("", "..", "a/b", "a\\b", "a" * 121, "bad\x00name"):
+        with pytest.raises(ValueError, match="files.invalid_folder_name"):
+            safe_folder_name(bad)
+
+
+@pytest.mark.integration
+def test_folders_navigate_move_search_and_delete_safely(db_engine: Engine, tmp_path: Path) -> None:
+    workflow, scope = setup(db_engine, tmp_path)
+    with db_engine.connect() as c:
+        actor = workflow.identity.current(c)
+    files = FileLibrary(db_engine, actor, scope)
+    project = files.run("folder-create", FileRequest(name="项目"))
+    year = files.run("folder-create", FileRequest(name="2026", folder_id=project["id"]))
+    tree = files.run("folder-tree", FileRequest())["folders"]
+    assert [item["path"] for item in tree] == ["项目", "项目 / 2026"]
+    with pytest.raises(ValueError, match="files.folder_exists"):
+        files.run("folder-create", FileRequest(name="2026", folder_id=project["id"]))
+    with pytest.raises(ValueError, match="files.folder_not_found"):
+        files.run("folder-create", FileRequest(name="other", folder_id=uuid4()))
+    item = files.run(
+        "upload",
+        FileRequest(
+            filename="报告.txt",
+            data=base64.b64encode(b"report").decode(),
+            folder_id=year["id"],
+        ),
+    )
+    listing = files.run("list", FileRequest(folder_id=year["id"]))
+    assert [part["name"] for part in listing["breadcrumb"]] == ["项目", "2026"]
+    assert [entry["filename"] for entry in listing["items"]] == ["报告.txt"]
+    assert listing["total"] == 1
+    search = files.run("list", FileRequest(query="报告"))
+    assert search["total"] == 1 and search["folders"] == []
+    assert [part["name"] for part in search["items"][0]["folder_path"]] == ["项目", "2026"]
+    with pytest.raises(ValueError, match="files.invalid_folder_move"):
+        files.run("folder-move", FileRequest(id=project["id"], target_folder_id=year["id"]))
+    renamed = files.run("folder-rename", FileRequest(id=year["id"], name="2026 年"))
+    assert renamed["name"] == "2026 年"
+    deleted = files.run("folder-delete", FileRequest(id=project["id"]))
+    assert deleted == {"ok": True, "files_moved": 0, "folders_moved": 1}
+    assert [item["path"] for item in files.run("folder-tree", FileRequest())["folders"]] == [
+        "2026 年"
+    ]
+    assert [
+        entry["filename"] for entry in files.run("list", FileRequest(folder_id=year["id"]))["items"]
+    ] == ["报告.txt"]
+    with pytest.raises(ValueError, match="files.folder_not_found"):
+        files.run("file-move", FileRequest(id=item["id"], target_folder_id=uuid4()))
+    moved = files.run("file-move", FileRequest(id=item["id"], target_folder_id=None))
+    assert moved == {"ok": True, "folder_id": None}
+    assert [entry["filename"] for entry in files.run("list", FileRequest())["items"]] == [
+        "报告.txt"
+    ]
+    files.run("folder-delete", FileRequest(id=year["id"]))
+    assert files.run("folder-tree", FileRequest())["folders"] == []
+    with db_engine.connect() as c:
+        actions = set(
+            c.scalars(text("SELECT action FROM file_audit WHERE scope_id=:scope"), {"scope": scope})
+        )
+    assert {"folder.create", "folder.rename", "folder.delete", "file.move"} <= actions
+    isolated = files.run("folder-create", FileRequest(name="隔离"))
+    other, other_scope = setup(db_engine, tmp_path / "folders-other")
+    with db_engine.connect() as c:
+        other_actor = other.identity.current(c)
+    with pytest.raises(ValueError, match="files.folder_not_found"):
+        FileLibrary(db_engine, other_actor, other_scope).run(
+            "list", FileRequest(folder_id=isolated["id"])
+        )
 
 
 @pytest.mark.integration
@@ -161,5 +293,22 @@ def test_http_export_visibility_download_and_core(db_engine: Engine, tmp_path: P
         assert response.content == b"<script>alert(1)</script>"
         assert response.headers["content-type"] == "application/octet-stream"
         assert response.headers["content-disposition"].startswith("attachment;")
+        folder = client.post("/ui-api/files/folder-create", json={"name": "项目"})
+        assert folder.status_code == 200
+        folder_id = folder.json()["id"]
+        assert [
+            entry["name"] for entry in client.post("/ui-api/files/list", json={}).json()["folders"]
+        ] == ["项目"]
+        moved = client.post(
+            "/ui-api/files/file-move",
+            json={"id": result.json()["id"], "target_folder_id": folder_id},
+        )
+        assert moved.status_code == 200
+        assert [
+            entry["filename"]
+            for entry in client.post("/ui-api/files/list", json={"folder_id": folder_id}).json()[
+                "items"
+            ]
+        ] == ["test.html"]
         assert client.post("/ui-api/music/list", json={}).status_code == 404
         assert '<script src="/assets/music.js"' not in client.get("/").text

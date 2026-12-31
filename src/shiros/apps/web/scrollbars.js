@@ -1,14 +1,16 @@
-/* Show the scrollbar away from the origin; preserve the pane's layout. */
+/* Reveal scrollbars during scrolling without changing the pane's geometry. */
 (() => {
   'use strict';
-  function update(node) {
-    if (node instanceof Element) node.classList.toggle('shiros-scroll-offset', node.scrollTop > 0 || Math.abs(node.scrollLeft) > 0);
-  }
+  const timers = new WeakMap();
+  const idleDelay = 600;
   document.addEventListener('scroll', event => {
     const node = event.target === document ? document.documentElement : event.target;
-    update(node);
+    if (!(node instanceof Element)) return;
+    node.classList.add('shiros-scroll-active');
+    clearTimeout(timers.get(node));
+    timers.set(node, setTimeout(() => {
+      node.classList.remove('shiros-scroll-active');
+      timers.delete(node);
+    }, idleDelay));
   }, {capture: true, passive: true});
-  const initialize = () => document.querySelectorAll('*').forEach(update);
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize, {once: true});
-  else initialize();
 })();

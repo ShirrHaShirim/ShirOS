@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN" data-private-appearance>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/assets/i18n.js" defer></script>
+  <script src="/assets/theme.js" defer></script>
+  <script src="/assets/folio-select.js" defer></script>
+  <title>私人空间 · ShirOS</title>
+  <link rel="icon" href="/assets/brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/private-space.css">
+  <script src="/assets/private-space.js" defer></script>
+  <link rel="stylesheet" href="/assets/folio-select.css">
+  <link rel="stylesheet" href="/assets/workspace-motion.css">
+  <script src="/assets/workspace-motion.js" defer></script>
+</head>
+<body>
+  <header>
+    <span class="brand">ShirOS</span>
+    <a id="exit" href="/?view=personal"><span aria-hidden="true">←</span> 返回个人库</a>
+  </header>
+  <main>
+    <div class="cover"><h1>私人空间</h1></div>
+    <form id="login">
+      <label for="passwd">密码 <small>Passwd</small></label>
+      <input id="passwd" type="password" required autocomplete="off">
+      <label for="key">小时密钥 <small>PassKey</small></label>
+      <input id="key" type="password" required minlength="32" maxlength="32" autocomplete="off" aria-describedby="key-help">
+      <p id="key-help">向 Chat 或 Codex 获取本小时的 32 位密钥。</p>
+      <button class="primary">解锁</button>
+    </form>
+    <section id="space" hidden>
+      <div class="vault-top"><nav id="sections" aria-label="私人空间栏目"></nav><button id="lock" type="button">锁定</button></div>
+      <div class="section-heading"><div><h2 id="section-title"></h2><p id="count"></p></div><button id="add" class="primary"></button></div>
+      <div id="collection-filter" hidden><label for="category" id="filter-label">分类</label><select id="category"></select></div>
+      <form id="editor" hidden autocomplete="off">
+        <h3 id="editor-title"></h3><div id="fields"></div>
+        <div class="actions"><button class="primary">保存</button><button id="cancel" type="button">取消</button></div>
+      </form>
+      <div id="items"></div>
+      <div class="pager" id="pager" hidden><button id="prev">上一页</button><span id="page-number"></span><button id="next">下一页</button></div>
+      <dialog id="viewer" aria-labelledby="view-title"><div class="viewer-heading"><div><h3 id="view-title"></h3><p id="view-position" aria-live="polite"></p></div><button id="close-view">关闭</button></div>
+        <article id="preview"></article>
+        <div class="viewer-footer">
+          <nav id="view-navigation" aria-label="浏览画作" hidden><button id="view-prev" type="button">上一幅</button><button id="view-next" type="button">下一幅</button></nav>
+          <div class="actions" id="view-actions"></div>
+        </div>
+      </dialog>
+    </section>
+
+    <p role="status" id="status"></p>
+  </main>
+</body>
+</html>

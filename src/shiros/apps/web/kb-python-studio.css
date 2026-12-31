@@ -1,0 +1,207 @@
+/* Python studio shares the academic shell and its light, dark and raised themes. */
+#kb-view .py-studio {
+  container: py-workbench / inline-size;
+  overflow: auto;
+}
+#kb-view .py-studio [hidden] { display: none !important; }
+#kb-view .py-toolbar {
+  gap: 8px 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--kba-rule);
+}
+#kb-view .py-toolbar .lean-toolbar-left {
+  flex: 1 1 224px;
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+#kb-view .py-toolbar .lean-title-input {
+  width: clamp(150px, 29cqw, 340px);
+  min-width: 0;
+  font: 550 13px/1.4 var(--kba-mono);
+  background: var(--kba-chrome);
+}
+#kb-view .py-save-status,
+#kb-view .py-option-summary,
+#kb-view .py-fragment-source {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#kb-view .py-save-status[data-dirty="true"] {
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#kb-view .py-save-status[data-dirty="true"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+#kb-view .py-toolbar .lean-toolbar-right { gap: 6px; }
+#kb-view .py-toolbar button {
+  min-height: 34px;
+  padding: 5px 13px;
+  font-size: 13px;
+  line-height: 1.25;
+  border-radius: var(--kba-radius-ctrl);
+}
+#kb-view .py-toolbar .primary-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-width: 84px;
+  color: var(--accent-contrast, #fff);
+}
+#kb-view .py-toolbar .primary-button::before {
+  content: "";
+  border-left: 8px solid;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+}
+#kb-view .py-toolbar .py-stop { color: var(--kb-err); }
+#kb-view .py-studio .py-env-strip { padding: 9px 0 12px; gap: 8px; }
+#kb-view .py-env-group,
+#kb-view .py-output-heading,
+#kb-view .py-shortcut,
+#kb-view .py-running {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+#kb-view .py-env-group {
+  max-width: 100%;
+  justify-content: flex-start;
+}
+#kb-view .py-env-group .review-mode-picker.kb-picker-trigger,
+#kb-view .py-env-group .kb-inline-select { flex: 0 1 auto; min-width: 0; }
+#kb-view .py-env-group .kb-text-btn,
+#kb-view .py-env-group .kb-icon-btn { flex: 0 0 auto; font-size: 12.5px; }
+#kb-view .py-env-group .kb-icon-btn { font-size: 18px; }
+#kb-view .py-env-group .py-option-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#kb-view .py-split {
+  min-height: 260px;
+  grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+#kb-view .py-split .lean-editor-box {
+  border-right: 1px solid var(--kba-rule);
+  border-bottom: 0;
+}
+#kb-view .py-split .lean-editor-box:focus-within .lean-editor-status {
+  background: var(--kba-accent-tint);
+}
+#kb-view .py-split .lean-code-editor,
+#kb-view .py-split .lean-highlight-backdrop {
+  tab-size: 4;
+  line-height: 21px;
+  padding: 12px 14px;
+  font-variant-ligatures: none;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+#kb-view .py-split .lean-code-editor::placeholder {
+  color: var(--muted);
+  -webkit-text-fill-color: var(--muted);
+  opacity: .8;
+}
+#kb-view .py-error-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 21px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--kb-err) 9%, transparent);
+}
+#kb-view .py-split .lean-output-box { background: var(--kba-chrome); }
+#kb-view .py-split .lean-output-body > * { flex-shrink: 0; min-width: 0; }
+#kb-view .py-split .lean-info-tabs {
+  overflow-x: auto;
+  padding-inline: 8px;
+  gap: 0;
+}
+#kb-view .py-split .lean-info-tab { padding-inline: 8px; min-height: 38px; }
+#kb-view .py-split .py-clear-btn { white-space: nowrap; flex-shrink: 0; }
+#kb-view .py-split .lean-diag-item pre,
+#kb-view .py-split .lean-diag-item strong { max-width: 100%; overflow-wrap: anywhere; }
+#kb-view .py-split .lean-diag-item:enabled:hover {
+  border-color: var(--kb-err);
+  background: color-mix(in srgb, var(--kb-err) 5%, var(--paper));
+}
+#kb-view .py-split .lean-history-row,
+#kb-view .py-split .lean-status-banner { overflow-wrap: anywhere; }
+#kb-view .py-stale { color: var(--kb-warn); font-size: 13px; }
+#kb-view .py-running {
+  color: var(--accent);
+  padding: 14px;
+  font-size: 13px;
+  border-bottom: 2px solid var(--accent);
+}
+#kb-view .py-running span { color: var(--muted); }
+#kb-view .py-empty {
+  color: var(--muted);
+  font-size: 12.5px;
+  width: min(100%, 320px);
+  margin: auto;
+  padding: 12px;
+}
+#kb-view .py-empty strong {
+  display: block;
+  color: var(--ink);
+  margin-bottom: 12px;
+  font-weight: 590;
+  font-size: 14px;
+}
+#kb-view .py-empty p {
+  margin: 14px 0 0;
+  padding-top: 10px;
+  line-height: 1.65;
+  border-top: 1px solid var(--kba-rule);
+}
+#kb-view .py-shortcut { padding-block: 4px; }
+#kb-view .py-shortcut kbd {
+  font: 12px/1.6 var(--kba-mono);
+  color: var(--ink);
+}
+.kb-dialog.py-dialog .kb-dialog-header h2 { margin: 0; font-size: 17px; line-height: 1.5; }
+.kb-dialog.py-dialog .kb-dialog-footer .primary-button { color: var(--accent-contrast, #fff); }
+.kb-dialog.py-options .kb-dialog-body { display: grid; gap: 12px; }
+.kb-dialog.py-options .kb-dialog-body small { color: var(--muted); line-height: 1.6; }
+.kb-dialog.py-options textarea { min-height: 120px; font-family: monospace; resize: vertical; }
+.kb-dialog.py-options .py-remember { display: flex; align-items: center; gap: 8px; }
+.kb-dialog.py-options .py-remember input { width: auto; margin: 0; accent-color: var(--accent); }
+@container py-workbench (max-width: 855px) {
+  #kb-view .py-split {
+    flex: 1 0 560px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(290px, 1.2fr) minmax(250px, 1fr);
+  }
+  #kb-view .py-split .lean-editor-box {
+    border-right: 0;
+    border-bottom: 1px solid var(--kba-rule);
+  }
+  #kb-view .py-split .lean-output-body { padding: 10px; gap: 9px; }
+  #kb-view .py-empty { padding: 3px; }
+}
+@container py-workbench (max-width: 550px) {
+  #kb-view .py-toolbar .lean-title-input { flex: 1; }
+  #kb-view .py-toolbar .lean-toolbar-right { flex: 1 1 100%; gap: 5px; }
+  #kb-view .py-toolbar button { padding-inline: 9px; flex-grow: 1; font-size: 12px; }
+  #kb-view .py-toolbar .primary-button { min-width: 62px; }
+  #kb-view .py-env-group { flex: 1 1 100%; }
+  #kb-view .py-env-group .py-option-summary { margin-right: auto; }
+  #kb-view .py-split .lean-line-numbers { width: 36px; padding-inline: 3px; }
+  #kb-view .py-split .lean-unicode-hint { display: none; }
+  #kb-view .py-split .lean-info-tab { padding-inline: 6px; }
+  #kb-view .py-split .lean-info-tabs { padding-inline: 3px; }
+}

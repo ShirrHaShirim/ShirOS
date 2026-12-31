@@ -4,7 +4,7 @@ from sqlalchemy import URL, Engine, create_engine, text
 
 from shiros.core.schemas import Schema
 
-EXPECTED_REVISION = "0042_search_graph"
+EXPECTED_REVISION = "0063_unified_search"
 
 
 class DatabaseHealth(Schema):

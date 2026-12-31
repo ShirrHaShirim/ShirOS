@@ -26,6 +26,7 @@ class MemoryWrite(Schema):
     observed_at: UtcTimestamp
     level: EvidenceLevel = EvidenceLevel.EXPLICIT_STATEMENT
     confidence: float = Field(default=1, ge=0, le=1)
+    stability: Literal["permanent", "long", "phase", "transient"] = "long"
 
     @model_validator(mode="after")
     def consistent_update(self) -> Self:

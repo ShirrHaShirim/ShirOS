@@ -1,0 +1,472 @@
+/* The loggia is a local line drawing. It never stands in for an item's image. */
+#art-view .art-hero.art-salon-hero {
+  --loggia: #172fa8;
+  --fade: 53%;
+  min-height: clamp(240px, 23cqi, 310px);
+  padding: clamp(23px, 3cqi, 42px) clamp(24px, 3.5cqi, 52px);
+  gap: 24px;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: none;
+  background: linear-gradient(90deg, var(--loggia) var(--fade), transparent 77%),
+    url("/assets/folio-loggia.svg") right bottom / auto 100% no-repeat, var(--loggia);
+  color: white;
+}
+#art-view .art-salon-hero .art-hero-copy {
+  width: min(57%, 76ch);
+  max-width: none;
+  gap: 14px;
+}
+#art-view .art-salon-hero .art-hero-meta { justify-content: start; gap: 13px; }
+#art-view .art-salon-hero .art-eyebrow {
+  font-size: 12px;
+  color: #faf6ed;
+  letter-spacing: .13em;
+}
+#art-view .art-salon-hero .art-hero-cat {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 12px;
+  color: #e3e8ff;
+  backdrop-filter: none;
+}
+#art-view .art-salon-hero .art-hero-cat::before {
+  content: "";
+  width: 17px;
+  border-top: 1px solid #a7b6ef;
+  margin-right: 9px;
+}
+#art-view .art-salon-hero .art-hero-total { color: #cbd6ff; }
+#art-view .art-salon-hero .art-quote blockquote {
+  font: 500 clamp(22px, 2.25cqi, 34px)/1.5 "Iowan Old Style",Georgia,"Noto Serif SC","Songti SC","SimSun",serif !important;
+  text-shadow: none;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+#art-view .art-salon-hero .art-quote figcaption {
+  color: #d8e0ff;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#art-view .art-salon-hero .art-hero-actions .art-hero-btn {
+  border: 1px solid #a0b3ff82;
+  background: #142c96cf;
+  color: white;
+  min-height: 36px;
+  border-radius: 6px;
+  backdrop-filter: none;
+}
+#art-view .art-salon-hero .art-hero-actions .art-hero-btn.is-primary {
+  background: #fff9eb;
+  color: #10237c;
+  border-color: transparent;
+}
+#art-view .art-salon-hero .art-hero-actions .art-hero-btn:hover {
+  color: #132895;
+  background: #e6eaff;
+}
+#art-view .art-salon-hero :is(a,button):focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+
+/* Each subject is a bound folio, with its own two-colour print. */
+#art-view .art-pavilion .art-domain-grid {
+  display: grid;
+  grid-template-columns: repeat(8,minmax(0,1fr));
+  gap: clamp(10px,1.1cqi,20px);
+}
+.art-pavilion-card[data-domain=music], .music-card[data-sleeve="0"] { --stock:#2647bd; --print:#f2f1ff; }
+.art-pavilion-card[data-domain=literature], .music-card[data-sleeve="1"] { --stock:#f4ce60; --print:#493018; }
+.art-pavilion-card[data-domain=film], .music-card[data-sleeve="2"] { --stock:#b73e2e; --print:#fff1df; }
+.art-pavilion-card[data-domain=painting], .music-card[data-sleeve="3"] { --stock:#aec3a0; --print:#203b28; }
+.art-pavilion-card[data-domain=sculpture], .music-card[data-sleeve="4"] { --stock:#eaa693; --print:#60291f; }
+.art-pavilion-card[data-domain=photography], .music-card[data-sleeve="5"] { --stock:#255b5e; --print:#dbf8ee; }
+.art-pavilion-card[data-domain=architecture] { --stock:#9bbceb; --print:#15376b; }
+.art-pavilion-card[data-domain=stage] { --stock:#c6acd9; --print:#4b2559; }
+#art-view .art-pavilion .art-pavilion-card {
+  container-type: inline-size;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-flow: column nowrap;
+  align-items: flex-start;
+  align-content: normal;
+  justify-content: flex-start;
+  gap: 4px;
+  min-height: clamp(166px, 15cqi, 226px);
+  padding: 16px 10px 16px 16px;
+  border: 0;
+  border-radius: 4px 9px 9px 4px;
+  background: linear-gradient(90deg,#0001,#fff2 3px,#0001 6px,transparent 7px), var(--stock);
+  color: var(--print);
+  overflow: hidden;
+  box-shadow: 0 2px 2px #00000012, inset 0 -2px #0001;
+}
+#art-view .art-pavilion .art-pavilion-card .art-domain-print {
+  position: absolute;
+  width: 100%;
+  height: auto;
+  inset: auto 0 -2px;
+  color: inherit;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: .94;
+  opacity: .57;
+  z-index: -1;
+  pointer-events: none;
+  transition: transform .28s ease;
+}
+#art-view .art-pavilion .art-pavilion-card .art-domain-medallion {
+  height: auto;
+  width: auto;
+  border: 0;
+  background: none;
+  color: inherit;
+  transform: none;
+  margin: 0 0 8px;
+}
+#art-view .art-pavilion .art-domain-medallion svg { color: inherit; }
+#art-view .art-pavilion .art-pavilion-card .art-domain-copy strong {
+  color: inherit;
+  font: 600 clamp(17px, 15cqi, 25px)/1.22 Georgia,"Songti SC","SimSun",serif !important;
+  overflow-wrap: anywhere;
+}
+#art-view .art-pavilion .art-pavilion-card .art-domain-count {
+  position: absolute;
+  right: 10px;
+  top: 18px;
+  padding: 0;
+  background: none;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: inherit;
+}
+#art-view .art-pavilion .art-pavilion-card .art-domain-copy small {
+  display: block;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+#art-view .art-pavilion .art-pavilion-card:hover,
+#art-view .art-pavilion .art-pavilion-card:focus-visible {
+  transform: translateY(-3px);
+  box-shadow: 0 5px 12px #121d381c, inset 0 -3px #0001;
+}
+#art-view .art-pavilion .art-pavilion-card:is(:hover,:focus-visible) .art-domain-print { transform: scale(1.1); }
+#art-view :is(.art-pavilion-card,.art-life-card,.art-work-card):focus-visible,
+#music-view .music-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#art-view .art-pavilion .art-pavilion-card:active { transform: translateY(0); }
+#art-view .art-home-gallery .art-artwork:has(img) { background: var(--soft); }
+#art-view .art-home-gallery .art-artwork img { object-fit: cover; object-position: center 22%; }
+#art-view .art-home-gallery .art-artwork[data-domain=film]:has(img) { background: #1d2024; }
+#art-view .art-person-avatar[data-kind=organization] { background: var(--soft); padding: 6px; box-sizing: border-box; }
+#art-view .art-person-avatar[data-kind=organization] img { object-fit: contain; }
+#art-view .art-home-gallery .art-empty, #music-view .music-grid > .music-empty {
+  grid-column: 1 / -1;
+  width: 100%;
+  padding: clamp(18px, 5%, 46px) 16px;
+  border: 1px dashed var(--line);
+  border-radius: 9px;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.65;
+  background: color-mix(in srgb,var(--soft) 60%,transparent);
+}
+@container art-home (max-width: 1050px) {
+  #art-view .art-pavilion .art-domain-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  #art-view .art-pavilion .art-pavilion-card { min-height: clamp(118px, 15cqi, 157px); }
+  #art-view .art-pavilion .art-pavilion-card .art-domain-print { width: 65%; left: auto; }
+  #art-view .art-pavilion .art-pavilion-card .art-domain-copy strong { font-size: clamp(17px, 13cqi, 23px) !important; }
+  #art-view .art-salon-hero .art-hero-copy { width: 55%; }
+}
+@container art-home (max-width: 680px) {
+  #art-view .art-hero.art-salon-hero {
+    background: linear-gradient(90deg,#172fa8e0 10%,#172fa8a6),
+      url("/assets/folio-loggia.svg") right bottom / auto 100% no-repeat, var(--loggia);
+    min-height: 0;
+    padding: 20px;
+    gap: 20px;
+  }
+  #art-view .art-salon-hero .art-hero-copy { width: 100%; gap: 10px; }
+  #art-view .art-salon-hero .art-quote blockquote { font-size: 21px !important; }
+  #art-view .art-salon-hero .art-hero-actions .art-hero-btn { min-height: 40px; padding-inline: 12px; }
+}
+@container art-home (max-width: 555px) {
+  #art-view .art-pavilion .art-domain-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #art-view .art-pavilion .art-pavilion-card { min-height: 110px; }
+  #art-view .art-pavilion .art-pavilion-card .art-domain-print { width: 59%; }
+}
+@container (max-width: 103px) {
+  #art-view .art-pavilion .art-pavilion-card .art-domain-count { font-size: 10px; right: 7px; }
+  #art-view .art-pavilion .art-domain-medallion svg { width: 15px; height: 15px; }
+}
+html[lang=en] #art-view .art-pavilion .art-pavilion-card .art-domain-copy strong {
+  font-size: clamp(14px, 13cqi, 21px) !important;
+  hyphens: auto;
+}
+@container art-home (max-width:1050px) {
+  html[lang=en] #art-view .art-pavilion .art-pavilion-card .art-domain-print { opacity: .28; width: 57%; }
+}
+#art-view .art-life-ribbon .art-life-card .art-life-icon { flex: 0 0 36px; width: 36px; }
+#art-view .art-life-ribbon .art-life-card .art-life-copy { flex: 1 1 0; }
+/* Only empty sleeves receive the print. Never tint or resize curated images. */
+#music-grid:not(.music-list-mode) .music-card[data-sleeve] .music-cover:is([data-kind=recording],[data-kind=release],[data-kind=work]):not(:has(img)) {
+  --sleeve-ink: var(--print);
+  --sleeve-stock: var(--stock);
+  justify-content: start;
+  background-image: radial-gradient(circle at 88% 92%,var(--stock) 0 12%,transparent 12.5% 49%,var(--stock) 49.5%),
+    repeating-radial-gradient(circle at 88% 92%,transparent 0 4px,color-mix(in srgb,var(--print) 46%,transparent) 4px 5px);
+}
+#music-grid:not(.music-list-mode) .music-card[data-sleeve]:is([data-sleeve="1"],[data-sleeve="4"]) .music-cover:is([data-kind=recording],[data-kind=release],[data-kind=work]):not(:has(img)) {
+  background-image: radial-gradient(ellipse 86% 54% at 65% 95%,transparent 0 98%,var(--stock) 99%),
+    repeating-radial-gradient(ellipse 72% 45% at 65% 95%,transparent 0 7px,color-mix(in srgb,var(--print) 50%,transparent) 7px 8px);
+}
+#music-classifications.music-classifications > details > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid var(--muted);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+  margin-inline: 3px 4px;
+}
+#music-classifications.music-classifications > details[open] > summary::before { transform: rotate(135deg); }
+#music-classifications.music-classifications > details {
+  border-width: 1px 0 0;
+  border-radius: 0;
+  margin: 5px 0;
+  padding-inline: 2px;
+}
+#music-classifications.music-classifications > details[open] > summary { border-bottom: none; margin-bottom: 0; }
+#music-classifications.music-classifications > details > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 5px;
+}
+#music-grid .music-card .music-card-copy strong { line-height: 1.45; }
+#music-grid .music-card:is(:hover,:focus-visible) .music-card-copy strong { color: var(--accent); }
+#music-view .music-sort-trigger[aria-expanded=true] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+#music-sort-menu.music-sort-popover {
+  box-sizing: border-box;
+  width: min(224px,calc(100vw - 20px));
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--paper);
+  box-shadow: 0 8px 34px #0b1e4526;
+  overscroll-behavior: contain;
+}
+#music-sort-menu h3 { padding: 3px 0 8px; border-bottom: 1px solid var(--line); }
+#music-sort-menu .music-sort-choice {
+  min-height: 36px;
+  padding: 8px 11px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+#music-sort-menu .music-sort-choice[aria-checked=true] { color: var(--accent); font-weight: 600; }
+#music-sort-menu .music-sort-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Shared shelf controls. Sort order uses the same symbol as in Music. */
+#art-view :is(.lit-toolbar .lit-sort, .film-toolbar .film-sort) {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  font-size: 0;
+}
+#art-view :is(.lit-sort,.film-sort)::before {
+  content: "";
+  width: 16px;
+  height: 13px;
+  background: linear-gradient(currentColor,currentColor) left top/100% 1.5px,
+    linear-gradient(currentColor,currentColor) left center/72% 1.5px,
+    linear-gradient(currentColor,currentColor) left bottom/44% 1.5px;
+  background-repeat: no-repeat;
+}
+#art-view .film-toolbar .film-menu-trigger:not(.film-sort) {
+  display: block;
+  position: relative;
+  flex: none;
+  max-width: 100%;
+  white-space: nowrap;
+  padding-right: 27px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#art-view .film-toolbar .film-menu-trigger:not(.film-sort)::after {
+  content: "";
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  margin: -3px 0 0;
+  transform: rotate(45deg);
+}
+#art-view .film-toolbar .film-menu-trigger:not(.film-sort)[aria-expanded=true]::after {
+  transform: rotate(225deg);
+  margin: 3px 0 0;
+}
+#art-view :is(.lit-sort,.film-menu-trigger)[aria-expanded=true] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.film-menu[popover], .lit-popup[popover] {
+  border-radius: 11px;
+  padding: 6px;
+  box-sizing: border-box;
+  max-width: calc(100vw - 24px);
+  overscroll-behavior: contain;
+  box-shadow: 0 8px 34px #0b1e4526;
+}
+.lit-popup.lit-sort-menu { width: min(224px, calc(100vw - 24px)); }
+.film-menu[popover] .film-menu-choice, .lit-popup[popover] .lit-menu-choice {
+  min-height: 36px;
+  border-radius: 6px;
+  padding: 8px 11px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  gap: 10px;
+}
+.film-menu[popover] .film-menu-choice:focus-visible, .lit-popup[popover] .lit-menu-choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+#art-view :is(.film-work-card,.lit-work-card,.visual-work-card) {
+  gap: 7px;
+  border-radius: 5px;
+}
+#art-view :is(.film-work-card,.lit-work-card,.visual-work-card) > strong {
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+}
+#art-view :is(.film-work-card,.lit-work-card,.visual-work-card,.art-work-card):is(:hover,:focus-visible) strong,
+#music-view .music-card:is(:hover,:focus-visible) .music-card-copy strong {
+  color: var(--accent);
+  text-decoration: none;
+}
+#art-view :is(.film-work-card,.film-hero) .film-poster { border-radius: 5px; }
+#art-view :is(.film-work-card,.film-hero) .film-poster img { object-fit: contain; }
+#art-view :is(.film-work-card,.film-hero) .film-poster:not(:has(img)) {
+  color: #f4ebd7;
+  background: #243c86;
+}
+#art-view :is(.film-work-card,.film-hero) .film-poster[data-tone="1"] { color: #ffeddd; background: #98392d; }
+#art-view :is(.film-work-card,.film-hero) .film-poster[data-tone="2"] { color: #223f35; background: #afc2a6; }
+#art-view :is(.film-work-card,.film-hero) .film-poster[data-tone="3"] { color: #462325; background: #e8aa8f; }
+#art-view .film-poster-motif {
+  width: 75%;
+  height: 51%;
+  top: 17%;
+  left: 22%;
+  opacity: .63;
+  border-radius: 0;
+  border: 0;
+  transform: rotate(-10deg);
+  background: repeating-radial-gradient(ellipse at 85% 90%, transparent 0 7px,currentColor 7.5px 8.3px);
+}
+#art-view .film-poster-motif::after { display: none; }
+#art-view .film-work-card .film-poster-caption {
+  opacity: 1;
+  font: 500 15px/1.35 Georgia,"Songti SC","SimSun",serif;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#art-view :is(.film-hero,.film-detail-panel) { border-radius: 10px; }
+#art-view .film-hero :is(.film-original-title,.film-hero-copy small),
+#art-view .film-work-layout :is(.film-section p,.film-facts dd) { overflow-wrap: anywhere; }
+#art-view .film-work-layout .film-section > p { font-size: 13px; line-height: 1.8; }
+#art-view .film-work-layout .film-section-heading h2 { font-size: 15px; font-weight: 600; }
+#art-view .film-work-layout .film-section:has(> :is(.film-related-grid,.film-gallery):empty) { display: none; }
+#art-view .film-watch-state::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  margin: 0 0 3px 9px;
+  transform: rotate(45deg);
+}
+#art-view .lit-work-card .lit-cover {
+  min-width: 0;
+  padding: clamp(14px,1.6vw,22px);
+  gap: 12px;
+  border-radius: 3px 7px 7px 3px;
+  box-shadow: inset 5px 0 #0001,inset 6px 0 #fff4,0 2px 2px #0001;
+  background-image: repeating-linear-gradient(90deg,transparent 0 5px,#00000007 5px 6px);
+  overflow: hidden;
+}
+#art-view .lit-work-card .lit-cover > strong, #art-view .lit-work-card .lit-cover > span {
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+#art-view .lit-work-card:is(:hover,:focus-visible) .lit-cover > strong {
+  color: inherit;
+  text-decoration: none;
+}
+#art-view .lit-work-card .lit-cover > span { -webkit-line-clamp: 2; }
+#art-view .visual-work-card .visual-cover { border-radius: 6px; }
+#art-view .visual-cover.visual-placeholder {
+  border-color: transparent;
+  color: #484a3e;
+  background: #e8dfc6;
+}
+#art-view .visual-cover.visual-placeholder[data-tone="1"] { background: #ced9c7; color: #2d4736; }
+#art-view .visual-cover.visual-placeholder[data-tone="2"] { background: #d4dfec; color: #253867; }
+#art-view .visual-cover.visual-placeholder[data-tone="3"] { background: #ecd6ce; color: #6b3532; }
+#art-view .visual-cover.visual-placeholder small { color: inherit; font-size: 11px; }
+#art-view .visual-work-picture:has(> .visual-main-picture:disabled .visual-placeholder) {
+  display: none;
+}
+#art-view .visual-hero .visual-placeholder { padding-bottom: 24px; }
+#art-view .visual-hero .visual-placeholder > small {
+  inset: auto 4px 6px;
+  text-align: center;
+  font-size: 10px;
+}
+#art-view :is(.lit-work-grid,.film-work-grid,.visual-work-grid) > .art-empty {
+  grid-column: 1 / -1;
+  padding: clamp(20px,4vw,50px) 16px;
+  text-align: center;
+  border: 1px dashed var(--line);
+  border-radius: 9px;
+  line-height: 1.6;
+}
+@media (max-width: 400px) {
+  #art-view .film-toolbar { gap: 6px; }
+  #art-view .film-toolbar > button { padding-inline: 9px; }
+  #art-view .film-toolbar .film-menu-trigger:not(.film-sort) { padding-inline: 8px 20px; }
+  #art-view .film-toolbar .film-menu-trigger:not(.film-sort)::after { right: 8px; }
+}
+@media (max-width: 350px) {
+  #art-view .film-toolbar > button { padding-inline: 6px; font-size: 12px; }
+  #art-view .film-toolbar .film-menu-trigger:not(.film-sort) { padding-inline: 5px 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #art-view .art-pavilion .art-pavilion-card:is(:hover,:focus-visible),
+  #art-view .art-pavilion .art-pavilion-card:is(:hover,:focus-visible) .art-domain-print { transform: none; transition: none; }
+}

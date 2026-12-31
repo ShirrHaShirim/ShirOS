@@ -17,9 +17,9 @@
 
 桌面「知识维护」页可将现有顶层标签显式启用为领域。只由本机管理员治理，不自动把每个标签注册成领域。音乐档案最多绑定一个维护领域；这个映射不会更改音乐的 Genre 或私人标签。
 
-ChatGPT、Work、Codex、DeepSeek Harness、OpenCode 使用同一维护服务和契约。身份、Scope、权限从服务端绑定，客户端不能在 payload 中指定。已有 reader/proposer/editor 授权保持原状；reader 只读，proposer/editor 可以领取任务和提交候选，正式发布由本机审核进行。
+ChatGPT、Work、Codex、DeepSeek Harness、OpenCode 使用同一维护服务和契约。身份、Scope、权限从服务端绑定，客户端不能在 payload 中指定。reader 只读，proposer/editor 可以领取任务和提交候选。现行发布流程取决于本机所有者设置的发布策略。每日、每周及接力任务使用[领域综述维护提示词](chatgpt-tasks-maintenance.txt)。
 
-流程：检索 L2 → 查看对应权威对象 → 建立领域任务 → 领取租约 → 分页读取证据 → 保存工作进度 → 写完整综述候选 → 本机查看草稿与依赖 → 审核发布。
+每日和每周维护先读一次 `status`，从 `l1_maintenance` 与 `knowledge_publication_mode` 取得权限和策略，然后直接调用 `knowledge_maintain("schedule", {"reason":"daily"})` 或 weekly。策略字段缺失时才用 `knowledge_query("publication-policy", {})` 补读。领取任务后分页读取 L2 证据、保存进度并提交综述。在 automatic 模式，服务于同一事务内发布草稿；在 manual 模式，所有者在本机查看草稿与依赖后审核发布。
 
 本版提供客户端提交的综合草稿，不内置调用付费模型，也不以拼接或 Mock 假装已生成正式 L1。尚未自动生成任何真实领域综述，也未批量改写已有记忆。
 
@@ -30,28 +30,45 @@ ChatGPT、Work、Codex、DeepSeek Harness、OpenCode 使用同一维护服务和
 | 工具 | action | 作用 |
 |---|---|---|
 | knowledge_query | domains | 领域目录、层级状态 |
+| knowledge_query | publication-policy | 读取当前发布策略 mode |
+| knowledge_query | schedule-preview | 只读预检 daily 或 weekly 调度，按领域显示预计新建、复用或无变化；定时执行直接调用 schedule |
 | knowledge_query | search / object | 跨记忆与音乐检索、准确读取权威记录 |
 | knowledge_query | layers | L1/L0 修订、依赖、过期状态 |
-| knowledge_query | jobs / evidence | 任务元数据、草稿、分页证据与进度 |
+| knowledge_query | jobs / evidence | jobs 分页列出任务元数据，evidence 按任务 ID 读取状态、草稿、分页证据与进度 |
 | knowledge_query | context | 按领域编译新层级与瞬时查询上下文 |
 | knowledge_maintain | enqueue | 建立幂等任务，reason 支持 manual/daily/weekly/milestone/rebuild |
 | knowledge_maintain | claim / checkpoint | 领取任务、保存可恢复的工作进度 |
-| knowledge_maintain | draft | 提交完整候选，等待本机审核 |
+| knowledge_maintain | draft | 提交完整候选，返回 published 或 awaiting_review |
+| knowledge_maintain | publish | automatic 模式可凭任务 ID 和 expected_revision 发布现有草稿 |
 | knowledge_maintain | cancel / schedule | 取消任务；检查全部已启用领域并排队 |
 
-本机 `/ui-api/knowledge/{action}` 使用同一服务，额外提供管理员 `domain-enable` 与人工 `publish`。MCP 不提供这两个动作。L0 发布必须另行传入 `confirm=true`，并具备管理员权限；不能借普通综述任务改写原则。
+本机 `/ui-api/knowledge/{action}` 使用同一服务，额外提供管理员 `domain-enable`、策略设置与人工审核入口。manual 模式下，L0 的本机人工发布需要管理员权限和 `confirm=true`。日常与每周的 schedule 只排领域 L1。
 
 `KnowledgeRequest` 禁止多余字段。列表默认 20、最多 100，单领域当前最多 2000 个详细对象，超限明确报错，不能把截断包当成全部领域证据。草稿正文及进度均通过 Privacy Gate。
 
 ### 维护候选示例
 
-首先调用 `knowledge_query("domains", {})` 获得已经由本机启用的领域 ID。
+读取发布策略后，调用 `knowledge_query("domains", {})` 获得已经由本机启用的领域 ID。
 
 ```json
 {"action":"enqueue","payload":{"domain_id":"领域 UUID","request_id":"新请求 UUID","reason":"manual"}}
 ```
 
+维护明确包含 L0 时，先复核所有启用领域的当前 L1。全局任务使用 `layer="L0"` 并省略 `domain_id`。为这次建任务生成一个 UUID，结果未知时重用该 UUID。
+
+```json
+{"action":"enqueue","payload":{"layer":"L0","reason":"daily","request_id":"本次请求 UUID"}}
+```
+
 之后用返回的任务 UUID 调用 `claim`。调用 `evidence` 时必须遍历分页；每条依赖包含 canonical owner、对象 ID、revision、Source ID。音乐具体评价与历史可按对象调用 `object`。
+
+用 `knowledge_maintain` 的 `checkpoint` 动作提交进度。例如，实际已核对前 12 项时可使用以下 payload：
+
+```json
+{"id":"任务 UUID","progress":{"next_offset":"12","checked":"本页核对摘要"}}
+```
+
+每次提交包含 1–8 项的完整进度对象。接力时重新领取原任务，核对 `claim.progress` 或 `evidence.progress` 后继续。任务的正式依赖检查点在发布时推进。
 
 `draft` 的 body 必须包含五个非空段落：
 
@@ -68,17 +85,31 @@ ChatGPT、Work、Codex、DeepSeek Harness、OpenCode 使用同一维护服务和
 }
 ```
 
-五段是完整综述的必要结构，不是五段截取 L2。提交后状态为 `awaiting_review`，不会产生正式修订。批准只说明允许持久化，仍保留 `model_guess` 证据等级，不提高真实性。
+五段须综合当前证据。按 draft 响应汇报结果。返回 `published` 表示正式发布，`checkpoint_advanced=false` 表示沿用原修订。返回 `awaiting_review` 表示草稿已提交，等待本机审核。发布保留 `model_guess` 证据等级。
 
 ## 过期、版本与恢复
 
 依赖指纹覆盖领域配置、可见 L2 集合、对象修订、来源及音乐证据可用性。隐藏、撤销、增删关联或 L2/音乐修订后，查询立即显示受影响综述过期；不需要模型先发现变化。
 
-过期综述正文不进入新上下文。旧历史正文也逐版验证依赖，不能在新综述生效后通过旧版本读出已隐藏证据。保留修订、依赖和审核历史。
+2026-11-07 更新：过期与正文可见性分开处理。本机所有者界面保留已发布正文、历史版本和版本对照，逐版显示 `stale`，标明依赖已变化。模型的 domains/layers/context 等常规查询仍隐藏过期正文；只有 `knowledge_query("versions", {"id":"<综述 head UUID>","include_stale":true,"offset":0,"limit":20})` 才按指定综述读取过期历史，仍检查来源撤销与可见性。每版返回 `stale` 和 `body_status`（available / stale_hidden / dependency_unavailable），历史正文不代表当前有效结论。
+
+记忆依赖还包括当前证据状态、可见性记录、标签调整记录及标签归属。正式记忆新增、撤销、修改正文/标题/来源、重新分级或调整标签后，下一次查询即重新判定相关领域过期；跨领域移动影响前后两个领域，其他领域不受影响。L0 随受影响的 L1 过期。本次扩展依赖指纹后，按旧指纹生成的综述需要重新核对。候选尚未发布不改变正式记忆依赖。
 
 同一领域只允许一个活动任务；相同 request_id 返回同一任务，改变请求内容拒绝。新依赖使旧任务失效时，保留旧任务与审计，取消旧任务并建立新任务。领取租约为 15 分钟；过期后其他授权客户端可接力，保存的 progress 保留。发布前重新比较依赖及基础 revision，拒绝覆盖已改变的结果。
 
 progress 是工作进度，不是成功检查点。只有正式发布才推进 head checkpoint。每日无变化不产生新任务；每周可建立审核任务，但相同正文和依赖不重复产生修订。任务、草稿及动作日志持久化，综述修订和审计采用不可变历史表。
+
+### 查一次维护调用的结果
+
+在工程目录读取最近的 MCP 知识调用。时间为 UTC，上海时间需加 8 小时。
+
+```powershell
+.\.venv\Scripts\python.exe -m shiros.mcp_trace --limit 40
+```
+
+按 `client`、`tool`、`action` 和时间找到目标，再用 `call_id` 对照 `started` 与终态。终态含 `duration_ms`，业务错误另含 `code`。正式调度完成记录包含 `total`、`states`、`created`、`reused`；预检记录包含 `counts`。只有 `started` 时仅能确认本机已接到调用，终态缺失。无匹配记录时，结合连接器原始错误和隧道转发时间定位。
+
+本机数据库 `.local/runtime/mcp-knowledge.sqlite3` 保留最近 4096 条事件，覆盖经过 MCP 的 `knowledge_query` 和 `knowledge_maintain`。外部排队脚本直接调用服务，运行结果见该次标准输出。
 
 当前提供版本历史与重建；没有一键回滚到旧正文，避免绕开当前依赖审核。失败原因通过接口返回，尚未提供完整的运营告警面板或模型语义冲突检测器。
 

@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Sequence
+from itertools import combinations
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -104,6 +105,9 @@ def _identity_conflicts(
     source: dict[str, Any],
     target_profile: dict[str, Any],
     source_profile: dict[str, Any],
+    *,
+    table_rows: dict[UUID, dict[str, Any]] | None = None,
+    composer_ids: dict[UUID, set[UUID]] | None = None,
 ) -> list[dict[str, Any]]:
     """Identity evidence for one proposed source, by kind.
 
@@ -125,17 +129,21 @@ def _identity_conflicts(
         fields = TABLE_IDENTITY_FIELDS[kind]
         # The kind tables only carry the kind's own facts; the scope lives on the object
         # record, so it is filtered through the join instead of assuming a scope column.
-        rows = {
-            row["id"]: row
-            for row in _rows(
-                c,
-                f"SELECT o.id,{','.join(f'k.{field}' for field in fields)} "
-                f"FROM {table} k JOIN music_object_records o ON o.id=k.id "
-                "WHERE o.scope_id=:s AND o.id=ANY(:ids)",
-                s=scope,
-                ids=[target["id"], source["id"]],
-            )
-        }
+        rows = (
+            table_rows
+            if table_rows is not None
+            else {
+                row["id"]: row
+                for row in _rows(
+                    c,
+                    f"SELECT o.id,{','.join(f'k.{field}' for field in fields)} "
+                    f"FROM {table} k JOIN music_object_records o ON o.id=k.id "
+                    "WHERE o.scope_id=:s AND o.id=ANY(:ids)",
+                    s=scope,
+                    ids=[target["id"], source["id"]],
+                )
+            }
+        )
         code = f"music.merge_{kind}_identity_conflict"
         for field in fields:
             compare(
@@ -152,15 +160,17 @@ def _identity_conflicts(
             source_profile.get(field),
         )
     if kind == "work":
-        composers: dict[UUID, set[UUID]] = {}
-        for row in _rows(
-            c,
-            "SELECT subject_id,object_id FROM music_relations WHERE scope_id=:s "
-            "AND role='composer' AND subject_id=ANY(:ids)",
-            s=scope,
-            ids=[target["id"], source["id"]],
-        ):
-            composers.setdefault(row["subject_id"], set()).add(row["object_id"])
+        composers = composer_ids
+        if composers is None:
+            composers = {}
+            for row in _rows(
+                c,
+                "SELECT subject_id,object_id FROM music_relations WHERE scope_id=:s "
+                "AND role='composer' AND subject_id=ANY(:ids)",
+                s=scope,
+                ids=[target["id"], source["id"]],
+            ):
+                composers.setdefault(row["subject_id"], set()).add(row["object_id"])
         target_composers = composers.get(target["id"], set())
         source_composers = composers.get(source["id"], set())
         if target_composers and source_composers and not target_composers & source_composers:
@@ -196,6 +206,74 @@ def _identity_conflicts(
                     ",".join(sorted(source_classes)),
                 )
             )
+    return conflicts
+
+
+def _source_identity_conflicts(
+    c: Connection, scope: UUID, kind: str, sources: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Missing survivor facts must not conceal disagreement between two sources."""
+    sources = [source for source in sources if source["kind"] == kind]
+    if len(sources) < 2:
+        return []
+    identifiers = [source["id"] for source in sources]
+    profiles = {
+        row["id"]: row["data"]
+        for row in _rows(
+            c,
+            "SELECT id,data FROM music_profiles WHERE scope_id=:s AND id=ANY(:ids)",
+            s=scope,
+            ids=identifiers,
+        )
+    }
+    # Cache facts once: pairwise validation must not issue O(source_count**2) queries.
+    table_rows: dict[UUID, dict[str, Any]] = {}
+    table = TABLE_FOR_KIND.get(kind)
+    if table:
+        table_rows = {
+            row["id"]: row
+            for row in _rows(
+                c,
+                f"SELECT k.* FROM {table} k JOIN music_object_records o ON o.id=k.id "
+                "WHERE o.scope_id=:s AND o.id=ANY(:ids)",
+                s=scope,
+                ids=identifiers,
+            )
+        }
+    composers: dict[UUID, set[UUID]] = {}
+    if kind == "work":
+        for row in _rows(
+            c,
+            "SELECT subject_id,object_id FROM music_relations WHERE scope_id=:s "
+            "AND role='composer' AND subject_id=ANY(:ids)",
+            s=scope,
+            ids=identifiers,
+        ):
+            composers.setdefault(row["subject_id"], set()).add(row["object_id"])
+    conflicts: list[dict[str, Any]] = []
+    for left, right in combinations(sources, 2):
+        left_profile = profiles.get(left["id"], {})
+        right_profile = profiles.get(right["id"], {})
+        fields = [("music_class", "music.merge_class_mismatch")]
+        if kind in ("person", "group", "organization"):
+            fields.extend((field, "music.merge_identity_conflict") for field in IDENTITY_BLOCKING)
+        for field, code in fields:
+            left_fact, right_fact = left_profile.get(field), right_profile.get(field)
+            if _has_value(left_fact) and _has_value(right_fact) and left_fact != right_fact:
+                conflicts.append(_conflict(code, field, str(left_fact), str(right_fact)))
+        conflicts.extend(
+            _identity_conflicts(
+                c,
+                scope,
+                kind,
+                left,
+                right,
+                left_profile,
+                right_profile,
+                table_rows=table_rows,
+                composer_ids=composers,
+            )
+        )
     return conflicts
 
 
@@ -487,6 +565,39 @@ def _nested_groups(
     )
 
 
+def _merged_work_cycle(
+    c: Connection, scope: UUID, target_id: UUID, source_ids: set[UUID]
+) -> tuple[UUID, UUID] | None:
+    """Detect a cycle through the survivor after collapsing every source at once."""
+    parents: dict[UUID, set[UUID]] = {}
+    for row in _rows(
+        c,
+        "SELECT r.subject_id,r.object_id FROM music_relations r "
+        "WHERE r.scope_id=:s AND r.role='parent_work'",
+        s=scope,
+    ):
+        child, parent = row["subject_id"], row["object_id"]
+        child = target_id if child in source_ids else child
+        parent = target_id if parent in source_ids else parent
+        if child != parent:  # _move_relations drops collapsed self-edges.
+            parents.setdefault(child, set()).add(parent)
+    # Any cycle introduced by this mapping includes target_id. Ignore unrelated
+    # legacy cycles, and use an iterative walk so deep Work trees cannot recurse out.
+    pending = [target_id]
+    visited: set[UUID] = set()
+    while pending:
+        child = pending.pop()
+        if child in visited:
+            continue
+        visited.add(child)
+        for parent in sorted(parents.get(child, set())):
+            if parent == target_id:
+                return child, parent
+            if parent not in visited:
+                pending.append(parent)
+    return None
+
+
 def fingerprint(
     scope: UUID,
     target: dict[str, Any],
@@ -774,6 +885,12 @@ def analyse(
                     blocking=False,
                 )
             )
+    conflicts.extend(_source_identity_conflicts(c, scope, str(target["kind"]), sources))
+    if target["kind"] == "work":
+        cycle = _merged_work_cycle(c, scope, target_id, source_ids)
+        if cycle is not None:
+            child, parent = cycle
+            conflicts.append(_conflict("music.work_cycle", "parent_work", str(child), str(parent)))
     # A merge must not build a two-level recording group or make a group its own
     # descendant. The whole parent_recording graph is simulated after the reroute, so a
     # chain assembled through earlier merges is caught here too.

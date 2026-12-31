@@ -53,9 +53,10 @@ def start_session(port: int, *, reuse: bool = False) -> str:
     return token
 
 
-def open_session() -> None:
+def open_session(*, shirlean: bool = False) -> None:
     session = json.loads((SESSION_ROOT / "session.json").read_text(encoding="utf-8"))
     port, token = int(session["port"]), str(session["token"])
     if not 1024 <= port <= 65535 or len(token) != 43:
         raise ValueError("session.invalid")
-    webbrowser.open(f"http://127.0.0.1:{port}/#token={token}")
+    route = "?view=kb&tab=shirlean" if shirlean else ""
+    webbrowser.open(f"http://127.0.0.1:{port}/{route}#token={token}")

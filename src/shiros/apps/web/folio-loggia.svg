@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 620 300" fill="none">
+  <title>海上回廊</title>
+  <defs>
+    <pattern id="sea" width="90" height="9" patternUnits="userSpaceOnUse">
+      <path stroke="#aabbff" stroke-width=".8" d="M0 1h40m5 0h18M26 4h22m6 0h36M8 7h8m9 0h11m40 0h11"/>
+    </pattern>
+    <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse">
+      <path stroke="#bdcbff" stroke-width=".75" d="M-1 1l2-2M0 5l5-5m-1 6 2-2"/>
+    </pattern>
+    <pattern id="stone" width="8" height="12" patternUnits="userSpaceOnUse">
+      <path stroke="#91a4f9" stroke-width=".65" d="M1 0v12M4 0v12M6 0v12"/>
+    </pattern>
+    <pattern id="light" width="3" height="4" patternUnits="userSpaceOnUse">
+      <path stroke="#fff5d5" stroke-width="2.3" d="M0 1H3"/>
+    </pattern>
+    <g id="pine" stroke="#adc3ff" stroke-width=".7">
+      <path fill="#132790" d="M0 0L-1-11Q-18-11-14-44Q-12-81 0-132Q10-102 12-65Q22-15 1-11L1 0Z"/>
+      <path d="M0-6V-114M0-14l-10-11M0-18l10-12M0-21l-12-14M0-24l13-16M0-30l-13-13M0-33l12-19M0-37l-12-16M0-40l13-18M0-44l-10-17M0-48l10-15M0-53l-11-16M0-57l10-16M0-63l-9-13M0-66l10-17M0-71l-7-14M0-74l9-16M0-82l-6-14M0-86l7-14M0-93l-5-14M0-96l4-14M0-105l-2-11"/>
+    </g>
+    <g id="arc" stroke="#c8d4ff" stroke-width="1.1">
+      <path fill="#243bab" d="M-8-20H212V117H188A86 86 0 0 0 16 117H-8Z"/>
+      <path fill="url(#hatch)" d="M-8-20H212V117H194A92 92 0 0 0 10 117H-8Z"/>
+      <path d="M9 117a93 93 0 0 1 186 0M4 117a98 98 0 0 1 196 0M-5 117a107 107 0 0 1 214 0"/>
+      <path fill="#172b99" d="M9 117A93 93 0 0 1 195 117H174A82.5 89 0 0 0 9 117"/>
+      <path d="M15 86L10 85M19 75L14 76M25 65L19 67M33 57L27 57M44 46L34 47M56 36L41 40M69 31L52 33M83 26L66 30M96 24L77 28M111 25L90 29M126 27L107 32M139 32L118 37M154 41L131 46M165 50L144 55M174 60L153 65M183 73L164 78M190 88L170 91M194 102L173 104"/>
+      <path d="M-1 89l7 2M7 66l6 3M22 43l5 5M46 25l4 5M72 14l2 5M132 14l-2 5M158 25l-4 5M182 43l-5 5M197 66l-6 3M205 89l-7 2"/>
+      <path fill="#1c319b" d="M92 7H112L109 31H95Z"/>
+      <path d="M-8 0H212M-8 5H212"/>
+    </g>
+    <g id="column" stroke="#d0d8ff" stroke-width="1">
+      <path fill="#21339c" d="M-27 115H15V121L10 124V130L6 133L9 272H12V278H18V285H-29V278H-23V272H-20L-17 133L-21 130V124L-27 121Z"/>
+      <path fill="url(#stone)" d="M-20 272L-17 133H6L9 272Z"/>
+      <path fill="#152887" d="M-28 115L-42 121V127L-35 130V135L-32 138L-35 277H-39V284H-45V290L-29 285V278H-23V272H-20L-17 133L-21 130V124L-27 121Z"/>
+      <path d="M-27 120H15M-23 124H10M-21 130H10M-17 133H6M-17 137H6M-20 267H9M-20 272H9M-23 275H12M-23 278H12M-29 281H18M-42 127L-27 121M-32 138L-17 133M-35 277L-20 272"/>
+    </g>
+  </defs>
+  <path fill="#172fa8" d="M0 0H620V300H0Z"/>
+  <g opacity=".68" stroke="#bbcaff" stroke-width=".7">
+    <circle cx="328" cy="132" r="82"/><circle cx="328" cy="132" r="86"/>
+    <circle cx="328" cy="132" r="91"/><circle cx="328" cy="132" r="97"/>
+    <circle cx="328" cy="132" r="104"/><circle cx="328" cy="132" r="112"/>
+    <circle cx="328" cy="132" r="121"/><circle cx="328" cy="132" r="131"/>
+    <circle cx="328" cy="132" r="142"/><circle cx="328" cy="132" r="154"/>
+    <circle cx="328" cy="132" r="167"/><circle cx="328" cy="132" r="181"/>
+    <circle cx="328" cy="132" r="196"/><circle cx="328" cy="132" r="212"/>
+    <circle cx="328" cy="132" r="229"/><circle cx="328" cy="132" r="247"/>
+  </g>
+  <circle cx="328" cy="132" r="44" fill="url(#light)" stroke="#fff4ca"/>
+  <g stroke="#b9ccff" stroke-width="1.2">
+    <path fill="#253cb1" d="M0 185L58 164L122 173L163 150L198 159L236 138L271 169L340 189L416 161L474 166L539 125L620 113V300H0Z"/>
+    <path fill="url(#hatch)" d="M0 185L58 164L122 173L163 150L198 159L236 138L271 169L340 189L416 161L474 166L539 125L620 113V300H0Z"/>
+    <path fill="#162d9e" d="M0 198L181 175L217 181L260 175L302 191L391 193L462 174L490 180L620 149V300H0Z"/>
+    <path fill="url(#sea)" d="M0 196H620V300H0Z"/>
+    <path stroke="#f9eab8" d="M318 199h20m-30 4h24m-10 3h35m-43 3h19m-38 4h28m8 0h20m-40 4h18m5 2h14m-54 2h32m7 4h21m-45 2h29m-40 5h18m6 2h30m-49 4h37"/>
+    <path d="M120 101q6-2 9 4q4-7 12-7M143 90q7-2 10 4q4-7 12-7M124 77q4-2 6 3q3-5 10-6M253 111q5-2 8 3q4-7 10-5"/>
+  </g>
+  <use xlink:href="#pine" transform="translate(187 252) scale(1 1.12)"/>
+  <use xlink:href="#pine" transform="translate(157 253) scale(.7 .78)"/>
+  <use xlink:href="#pine" transform="translate(504 244) scale(.7 .8)"/>
+  <use xlink:href="#pine" transform="translate(529 246) scale(.9 1.21)"/>
+  <path fill="#192993" stroke="#c9d3ff" d="M0 250H620V300H0Z"/>
+  <path stroke="#b7caff" stroke-width=".85" d="M0 255H620M0 262H620M0 273H620M0 288H620M305 250L251 300M260 250L146 300M215 250L41 300M350 250L356 300M395 250L461 300M440 250L566 300M485 250L671 300"/>
+  <use xlink:href="#arc" x="28"/><use xlink:href="#arc" x="232"/><use xlink:href="#arc" x="436"/>
+  <use xlink:href="#column" x="28"/><use xlink:href="#column" x="232"/><use xlink:href="#column" x="436"/><use xlink:href="#column" x="640"/>
+</svg>

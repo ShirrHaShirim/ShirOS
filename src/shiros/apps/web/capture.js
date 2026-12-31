@@ -82,7 +82,7 @@
   }
   document.addEventListener('shiros-capture-settings',event=>mount(event.detail.container));
   document.addEventListener('shiros-memory-selected',async event=>{
-    try{const data=await api('links',{memory_id:event.detail.id});if(!data.items.length||!event.detail.panel.isConnected)return;
+    try{const data=await api('links',{memory_id:event.detail.id});if(!data.items.length||!event.detail.panel.isConnected||event.detail.panel.dataset.memoryId!==String(event.detail.id))return;
       const section=el('section','','capture-linked-files');section.append(el('h3',ui("关联文件")));
       for(const item of data.items){const row=el('div','','capture-linked-file');row.append(el('span',item.filename));
         if(item.file_id){const button=el('button',ui("下载"),'secondary-button');button.onclick=async()=>{try{const r=await fetch('/ui-api/files/read',{method:'POST',headers:{'Content-Type':'application/json','X-Shiros-Token':sessionStorage.getItem('shiros-token')||''},body:JSON.stringify({id:item.file_id})});if(!r.ok)throw new Error(ui("文件不可用"));const url=URL.createObjectURL(await r.blob()),a=el('a');a.href=url;a.download=item.filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}catch(e){feedback(e,section);}};row.append(button);}else row.append(el('small',item.state==='deleted'?ui("原件已删除"):ui("仅有引用，原件尚未取得")));section.append(row);

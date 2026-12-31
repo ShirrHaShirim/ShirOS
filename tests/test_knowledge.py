@@ -15,6 +15,53 @@ from shiros.review_workflow import ReviewWorkflow
 from shiros.tags import create_tag, set_memory_tags
 
 
+@pytest.mark.integration
+def test_layer_dependencies_are_reused_only_within_one_read(
+    db_engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workflow, scope = setup(db_engine, tmp_path)
+    actor = actor_of(workflow, db_engine)
+    service = KnowledgeService(db_engine, actor, scope)
+    domain = UUID(create_tag(db_engine, actor, scope, "Synthetic cached domain")["id"])
+    service.run("domain-enable", KnowledgeRequest(domain_id=domain), trusted_review=True)
+    with db_engine.begin() as c:
+        head = service._head(c, "L1", domain)
+        service._head(c, "L0", None)
+        # Give L0 a published L1 dependency so its traversal revisits this domain.
+        c.execute(text("UPDATE knowledge_heads SET revision=1 WHERE id=:id"), {"id": head["id"]})
+        job_id = uuid4()
+        c.execute(
+            text("INSERT INTO knowledge_jobs(id,scope_id,head_id,created_by,request_id,"
+                 "request_hash,"
+                 "reason,state,base_revision,fingerprint,dependencies) VALUES "
+                 "(:id,:s,:h,:a,:r,'synthetic','manual','published',0,'x','[]')"),
+            {"id": job_id, "s": scope, "h": head["id"], "a": actor, "r": uuid4()},
+        )
+        c.execute(
+            text("INSERT INTO knowledge_versions(id,scope_id,head_id,revision,body,dependencies,"
+                 "fingerprint,evidence_level,created_by,approved_by,job_id) "
+                 "VALUES (:id,:s,:h,1,'{}','[]','x','model_guess',:a,:a,:j)"),
+            {"id": uuid4(), "s": scope, "h": head["id"], "a": actor, "j": job_id},
+        )
+    calls = []
+    original = service._objects
+
+    def objects(c, identifier=None):
+        calls.append(identifier)
+        return original(c, identifier)
+
+    monkeypatch.setattr(service, "_objects", objects)
+    metadata = service.run("domains", KnowledgeRequest(include_layers=False))
+    assert calls == []
+    assert metadata["layers"] == []
+    overview = service.run("domains", KnowledgeRequest())
+    assert overview["layers"]
+    assert metadata == {**overview, "layers": []}
+    assert calls == [domain]
+    service.run("domains", KnowledgeRequest())
+    assert calls == [domain, domain]
+
+
 def actor_of(workflow: ReviewWorkflow, engine: Engine) -> UUID:
     with engine.connect() as c:
         return workflow.identity.current(c)

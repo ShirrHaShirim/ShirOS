@@ -1,0 +1,61 @@
+// 先提升再复合，与先复合再提升，能否得到同一个箭胞？
+// 在 ShirOS 的“学术 → ShirLean”中打开本文件，按 Ctrl + Enter。
+import ArrowCells
+
+// 第一种次序。f 先行，g 后行。
+// 每次调用时都要证明 g 的源与 f 的靶吻合。
+def horizontal(f, g) {
+    assume source(g) == target(f)
+    let x = identity(f)
+    let y = identity(g)
+    return compose(y, x, axis=2)
+}
+
+// 第一步将取面分到两个因子上。第二步将两个提升的源换回原胞。
+theorem horizontalSource(f, g) {
+    assume source(g) == target(f)
+    let w = horizontal(f, g)
+
+    have split = secondSource(x=identity(f), y=identity(g))
+    have reduce = mapCompose(liftSource(x=g), liftSource(x=f))
+    show source(w) == compose(g, f) by trans(split, reduce)
+}
+
+theorem horizontalTarget(f, g) {
+    assume source(g) == target(f)
+    let w = horizontal(f, g)
+
+    have split = secondTarget(x=identity(f), y=identity(g))
+    have reduce = mapCompose(liftTarget(x=g), liftTarget(x=f))
+    show target(w) == compose(g, f) by trans(split, reduce)
+}
+
+// 第二种次序。比较两种构造的源时，第二条证明要反向使用。
+theorem compareSources(f, g) {
+    assume source(g) == target(f)
+    let first = horizontal(f, g)
+    let second = identity(compose(g, f))
+    have p = horizontalSource(f=f, g=g)
+    have q = liftSource(x=compose(g, f))
+    show source(first) == source(second) by trans(p, symm(q))
+}
+
+let A, B, C = cells()
+let f = arrow(A, B)
+let g = arrow(B, C)
+let u = horizontal(f, g)
+let v = identity(compose(g, f))
+
+apply compareSources(f=f, g=g)
+apply horizontalTarget(f=f, g=g)
+prove parallel(u, v)
+
+// 检查器给出一张实际取值表。两个箭胞同源同靶，仍可取不同的值。
+separate(u, v)
+
+// 依次去掉下面两行的注释，再检查最后的判断。
+// let bridge = arrow(u, v)
+// separate(u, v)
+
+// 加入比较箭后依然无法推出 u == v。单独启用下一行可以看到原因。
+// prove u == v

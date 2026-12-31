@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN" data-private-appearance>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/assets/i18n.js" defer></script>
+  <script src="/assets/theme.js" defer></script>
+  <script src="/assets/folio-select.js" defer></script>
+  <title>私人空间 · 访问授权</title>
+  <link rel="icon" href="/assets/brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/private-space.css">
+  <link rel="stylesheet" href="/assets/private-approval.css">
+  <script src="/assets/private-approval.js" defer></script>
+  <link rel="stylesheet" href="/assets/folio-select.css">
+</head>
+<body>
+  <header><a id="exit" href="/private-space"><span aria-hidden="true">←</span> 返回私人空间</a><span class="brand">ShirOS</span></header>
+  <main>
+    <div class="cover"><h1>访问授权</h1></div>
+    <div class="approval-body">
+      <dl id="detail" hidden>
+        <div><dt>请求方</dt><dd id="client"></dd></div>
+        <div><dt>申请操作</dt><dd id="action"></dd></div>
+        <div id="target-row" hidden><dt>访问对象</dt><dd id="target"></dd></div>
+      </dl>
+      <form hidden>
+        <label for="passwd">密码 <small>Passwd</small></label>
+        <input id="passwd" required type="password" autocomplete="off">
+        <button class="primary">同意本次访问</button>
+      </form>
+      <p id="status" role="status">正在读取请求…</p>
+    </div>
+  </main>
+</body>
+</html>

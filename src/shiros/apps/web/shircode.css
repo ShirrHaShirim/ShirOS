@@ -1,0 +1,138 @@
+#shircode {
+  width:min(1140px,calc(100vw - 36px)); height:min(780px,90dvh); padding:0;
+  border:1px solid var(--line); border-radius:18px; color:var(--ink); background:var(--paper);
+  box-shadow:0 24px 90px #151d2a35; max-width:none; max-height:95dvh; margin:auto;
+}
+#shircode[open] {display:flex;flex-direction:column;overflow:hidden}
+#shircode::backdrop {background:#17213055;backdrop-filter:blur(3px)}
+#shircode [hidden] {display:none!important}
+#shircode>header,.sc-brand,.sc-actions,.sc-head,#shircode footer,.sc-line {
+  display:flex; gap:10px; align-items:center; min-width:0;
+}
+#shircode>header {padding:14px 20px;border-bottom:1px solid var(--line)}
+.sc-brand span {display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);border-radius:10px;width:32px;height:32px;font:bold 17px Consolas,monospace}
+.sc-brand h2 {font-size:18px;line-height:1.4;margin:0;letter-spacing:-.03em}
+.sc-caption {font-size:12px;color:var(--muted);line-height:1.6;overflow-wrap:anywhere}
+#sc-filename {flex:1;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;margin-left:6px}
+.sc-body {display:grid;grid-template-columns:minmax(275px,30%) minmax(0,1fr);min-height:0;flex:1}
+.sc-controls {display:flex;flex-direction:column;gap:16px;padding:20px;background:var(--soft);border-right:1px solid var(--line);overflow:auto}
+.sc-controls>*,.sc-review>* {flex:none;min-width:0}
+.sc-controls label {display:grid;gap:7px;font-size:13px;font-weight:550;color:var(--ink)}
+.sc-controls .sc-check {display:flex;align-items:center;gap:8px;font-weight:400}
+.sc-check input {margin:0;accent-color:var(--accent)}
+.sc-controls :is(select,textarea) {min-width:0;width:100%;padding:9px 10px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:9px;font:inherit;font-weight:400}
+.sc-controls textarea {font-size:14px;line-height:1.7;min-height:92px;max-height:30dvh;resize:vertical}
+.sc-line label {min-width:0;flex:1}
+#sc-boundary {margin:0}
+#sc-input summary {font-size:13px;color:var(--muted);cursor:pointer}
+#sc-input pre {white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;max-height:190px;font:12px/1.65 Consolas,monospace}
+.sc-actions {margin-top:auto}
+#shircode :is(.sc-actions,footer) button,#sc-close,#shircode #sc-stop {
+  border:1px solid var(--line); padding:8px 13px; background:var(--paper);color:var(--ink);border-radius:9px;font-size:13px;
+}
+#shircode .sc-actions button:last-child,#sc-apply {margin-left:auto}
+#shircode #sc-close {font-size:20px;border-color:transparent;padding:3px 10px;color:var(--muted)}
+#shircode button:hover {border-color:var(--accent)}
+#shircode :is(.sc-actions,footer) button.sc-primary {background:var(--accent);color:var(--accent-contrast,white);border-color:var(--accent)}
+#shircode button:disabled {opacity:.45}
+.sc-review {display:flex;flex-direction:column;min-width:0;min-height:0}
+.sc-head {padding:19px 20px;justify-content:space-between;flex-wrap:wrap}
+#sc-output {min-height:0;overflow:auto;overscroll-behavior:contain;flex:1;padding:0 20px}
+#sc-output .sc-empty {min-height:88%;display:grid;place-items:center;padding:18px;color:var(--muted);font-size:14px;line-height:1.8}
+.sc-answer:not(.as-prose) {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+#sc-note:not(:empty) {padding:12px 20px;font-size:13px;line-height:1.65;max-height:22vh;overflow:auto;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+#sc-note.sc-error:not(:empty) {color:var(--danger)}
+#shircode footer {border-top:1px solid var(--line);padding:12px 20px;justify-content:flex-end;flex-wrap:wrap}
+#kb-view button.sc-trigger {color:var(--accent);background:var(--accent-soft);font-weight:600}
+#ai-sub[data-kind=add] {width:min(350px,calc(100vw - 30px))}
+#ai-sub[data-kind=add] .ai-sheet-main {display:grid;gap:8px;padding:12px}
+#ai-sub[data-kind=add] .ai-sheet-main button {justify-content:flex-start;font-size:14px;padding:12px 14px;background:var(--soft);color:var(--ink)}
+#ai-sub[data-kind=add] .ai-sheet-main button:hover {background:var(--accent-soft);color:var(--accent)}
+@media (max-width:760px) {
+  #shircode {width:calc(100vw - 16px);height:95dvh}
+  #shircode>header {padding:10px 12px}
+  .sc-body {display:block;overflow:auto}
+  .sc-controls {padding:14px;gap:11px;border:0;border-bottom:1px solid var(--line)}
+  .sc-controls textarea {min-height:68px;max-height:108px}
+  .sc-head,#shircode footer {padding:12px}
+  #sc-output {padding:0 12px;flex:none;overflow:visible}
+  #sc-output .sc-empty {padding:0;font-size:13px}
+  #shircode footer {position:static;background:var(--paper)}
+}
+
+/* The revision picker and trace belong to the current editor snapshot only. */
+#sc-version {font-variant-numeric:tabular-nums;max-width:20%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#sc-workflow {display:grid;gap:10px;padding-top:13px;border-top:1px solid var(--line)}
+#sc-workflow label {line-height:1.55}
+#sc-retry-label {padding-left:20px}
+#sc-workflow input {flex:none}
+#sc-history,#sc-trace {margin:0 20px 12px;min-width:0}
+#sc-history {display:flex;gap:14px;flex-wrap:wrap}
+#sc-history label {display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);min-width:0}
+#sc-history select {min-width:0;padding:5px 6px;color:var(--ink);border:1px solid var(--line);border-radius:7px;font:inherit;background:var(--paper)}
+#sc-trace {padding:8px 11px;background:var(--soft);border:1px solid var(--line);border-radius:9px;color:var(--muted);font-size:12px;line-height:1.6}
+#sc-trace summary {cursor:pointer;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#sc-trace ol {margin:7px 0 0;padding:6px 4px 0 25px;max-height:min(15dvh,145px);border-top:1px solid var(--line);overflow:auto;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#sc-trace li {padding:2px 0}
+#sc-trace li::marker {color:var(--accent)}
+#shircode #sc-stop {flex:none;margin-left:auto;color:var(--danger);padding:6px 11px}
+#sc-close {flex:none}
+#shircode :is(input,textarea,select,button,summary):focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+#shircode .sc-head {padding-bottom:13px}
+#shircode .sc-review {overflow:auto}
+#shircode .sc-controls {gap:13px}
+#sc-output {min-height:110px}
+@media (max-width:760px) {
+  #sc-history,#sc-trace {margin:0 12px 10px}
+  #sc-history {gap:8px}
+  #sc-history label {flex:1 1 auto}
+  #sc-history select {flex:1}
+  #shircode .sc-review {overflow:visible}
+  #shircode .sc-controls {gap:10px}
+  #shircode:has(#sc-stop:not([hidden])) #sc-version {display:none}
+  #sc-version {max-width:16%}
+  #sc-output {min-height:60px}
+}
+@media (max-height:500px) and (min-width:761px) {
+  #shircode .sc-head {padding:10px 20px}
+  #shircode footer {padding:8px 20px}
+  #sc-output {min-height:85px}
+}
+
+/* A proposal, the text sent to the model and a local check have distinct origins. */
+#shircode .sc-strip {
+  display:flex; align-items:center; flex-wrap:wrap; gap:7px;
+  padding:9px 10px; background:var(--accent-soft); border-radius:9px;
+  color:var(--ink); font-size:12px; line-height:1.6;
+}
+#shircode .sc-strip span {flex:1 1 98px;overflow-wrap:anywhere}
+#shircode :is(.sc-strip button,#sc-local,#sc-return) {
+  background:var(--paper);color:var(--accent);border:1px solid var(--line);border-radius:7px;
+  font:inherit;font-size:13px;min-height:34px;padding:5px 10px;cursor:pointer;
+}
+#shircode .sc-strip button {font-size:12px;min-height:30px;padding:3px 8px}
+#shircode :is(.sc-strip button,#sc-local,#sc-return):hover {border-color:var(--accent)}
+#shircode :is(#sc-details,#sc-return) {margin:0 20px 12px}
+#sc-details {font-size:13px;color:var(--muted);line-height:1.6;border-bottom:1px solid var(--line)}
+#sc-details summary {cursor:pointer;padding:3px 0 8px;color:var(--accent);list-style:none}
+#sc-details summary::-webkit-details-marker { display:none }
+#sc-details summary::before {
+  display:inline-block;content:"";margin:0 10px 2px 2px;width:6px;height:6px;
+  border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)
+}
+#sc-details[open] summary::before {transform:rotate(45deg)}
+#sc-details>div {max-height:min(300px,36dvh);overflow:auto;overscroll-behavior:contain}
+#sc-details strong {font-size:12px;color:var(--ink)}
+#sc-details pre,#sc-output pre.sc-source {
+  white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;color:var(--ink);background:var(--soft);
+  border-radius:8px;padding:10px 12px;margin:6px 0 12px;font:13px/1.7 Consolas,monospace
+}
+#sc-output pre.sc-source {margin:0}
+#shircode #sc-continue {color:var(--accent)}
+#shircode .sc-actions {flex-wrap:wrap}
+@media (max-width:760px) {
+  #shircode :is(#sc-details,#sc-return) {margin:0 12px 10px}
+  #shircode footer {gap:7px}
+  #shircode footer button {flex:1 1 auto;padding:8px}
+  #sc-output pre.sc-source {max-height:45dvh;overflow:auto}
+}

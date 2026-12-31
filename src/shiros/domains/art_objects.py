@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 
 from shiros.adapters.database.records import lock_writes
+from shiros.content_review import review_mutation, transaction
 from shiros.domains.art import ArtRequest, ArtService, _json, _rows
 from shiros.domains.music import _public_url, _safe
 from shiros.domains.music_images import normalize
@@ -172,6 +173,13 @@ class ArtObjectService(ArtService):
         return found[0]
 
     def run_object(self, section: str, action: str, r: ObjectRequest) -> dict[str, Any]:
+        if action in {"list", "detail", "options", "history"}:
+            return self._execute_object(section, action, r)
+        return review_mutation(
+            self, section, action, r, lambda: self._execute_object(section, action, r)
+        )
+
+    def _execute_object(self, section: str, action: str, r: ObjectRequest) -> dict[str, Any]:
         domain = "film" if section == "film" else r.domain
         if action != "options" and domain is not None and domain not in DOMAINS:
             raise ValueError("art.invalid_domain")
@@ -182,12 +190,12 @@ class ArtObjectService(ArtService):
         writes = {"create", "metadata-save", "review", "collection", "status", "viewing"}
         if action not in writes | {"list", "detail", "options", "history"}:
             raise ValueError("art.unknown_action")
-        with self.engine.begin() as c:
+        with transaction(self.engine) as c:
             permissions = DatabasePermissions(c)
             permissions.require(self.actor, self.scope, "read")
             if action in writes:
                 permissions.require(self.actor, self.scope, "art_write")
-                lock_writes(c)
+                lock_writes(c, self.scope)
             if action == "list":
                 if domain is None:
                     raise ValueError("art.invalid_domain")
@@ -337,9 +345,12 @@ class ArtObjectService(ArtService):
                     raise ValueError("art.invalid_image")
                 normalized, _, _ = normalize(raw.split(",", 1)[1])
                 with Image.open(io.BytesIO(normalized)) as bitmap:
-                    bitmap.thumbnail((240, 240))
+                    # List and credit cards render posters near 200 CSS px wide;
+                    # 480 px keeps them sharp on high-density displays without
+                    # embedding the full normalized poster in every list response.
+                    bitmap.thumbnail((480, 720))
                     thumbnail = io.BytesIO()
-                    bitmap.save(thumbnail, format="WEBP", quality=75)
+                    bitmap.save(thumbnail, format="WEBP", quality=82)
                 image = {
                     "id": str(uuid4()),
                     "data_url": "data:image/webp;base64," + base64.b64encode(normalized).decode(),
@@ -662,7 +673,9 @@ class ArtObjectService(ArtService):
         }
         return item
 
-    def _objects(self, c: Connection, domain: str, r: ObjectRequest) -> dict[str, Any]:
+    def _objects(
+        self, c: Connection, domain: str, r: ObjectRequest, *, exclude_ids: tuple[UUID, ...] = ()
+    ) -> dict[str, Any]:
         args: dict[str, Any] = {
             "s": self.scope,
             "a": self.actor,
@@ -671,6 +684,9 @@ class ArtObjectService(ArtService):
             "offset": r.offset,
         }
         where = "w.scope_id=:s AND w.domain=:d"
+        if exclude_ids:
+            where += " AND NOT (w.id=ANY(CAST(:exclude_ids AS uuid[])))"
+            args["exclude_ids"] = list(exclude_ids)
         if not r.status and not r.collection:
             where += " AND (w.data->>'parent_id') IS NULL"
         if r.collection:
@@ -714,7 +730,9 @@ class ArtObjectService(ArtService):
         rows = _rows(
             c,
             "SELECT w.id,w.domain,w.revision,w.title,w.created_at,w.data-'images' AS data,"
-            "w.data->'images'->0->>'thumbnail' AS thumbnail,"
+            "COALESCE((SELECT i->>'thumbnail' FROM jsonb_array_elements("
+            "COALESCE(w.data->'images','[]')) i WHERE i->>'kind'='poster' LIMIT 1),"
+            "w.data->'images'->0->>'thumbnail') AS thumbnail,"
             "COALESCE(p.data,'{}') AS personal,v.rating"
             + joins
             + "WHERE "
@@ -813,7 +831,7 @@ class ArtObjectService(ArtService):
             key, self.media_key(identifier, str(source_id))
         ):
             raise PermissionError("permission.denied")
-        with self.engine.connect() as c:
+        with transaction(self.engine) as c:
             DatabasePermissions(c).require(self.actor, self.scope, "read")
             work = self._work(c, identifier, "film")
             source = next(

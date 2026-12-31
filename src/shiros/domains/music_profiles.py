@@ -242,15 +242,21 @@ WITH credits AS MATERIALIZED (
 
 
 def sections(
-    c: Connection, scope: UUID, identifier: UUID, root_works: bool = False
+    c: Connection, scope: UUID, identifier: UUID, root_works: bool = False,
+    root_recordings: bool = False,
 ) -> list[dict[str, Any]]:
     result = [
         dict(row)
         for row in c.execute(
             text(
-                PROFILE_CTE + "SELECT section,count(*) AS total FROM profile_items GROUP BY section"
+                PROFILE_CTE + "SELECT section,count(*) AS total FROM profile_items item "
+                "WHERE NOT (:root_recordings AND item.section='recording' AND EXISTS "
+                "(SELECT 1 FROM music_relations parent JOIN music_objects active "
+                "ON active.id=parent.object_id WHERE parent.scope_id=:s "
+                "AND parent.subject_id=item.id AND parent.role='parent_recording')) "
+                "GROUP BY section"
             ),
-            {"s": scope, "profile": identifier},
+            {"s": scope, "profile": identifier, "root_recordings": root_recordings},
         ).mappings()
     ]
     if root_works:

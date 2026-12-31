@@ -313,10 +313,13 @@ def main() -> None:
         record("closed")
         tray.stop()
 
-    tray = pystray.Icon(
+    from shiros.desktop_tray import create_tray_icon
+
+    tray = create_tray_icon(
         "ShirOS-workspace",
         Image.open(ICON),
         ("ShirOS · Workspace" if language == "en" else "ShirOS · 我的工作台"),
+        window=current_window,
         menu=pystray.Menu(
             pystray.MenuItem(
                 lambda item: "Open workspace" if language == "en" else "打开工作台",

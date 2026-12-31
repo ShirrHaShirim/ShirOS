@@ -1,0 +1,112 @@
+/* Lean workspace. Scope all shared editor controls to avoid changing Python. */
+.lean-studio .lean-toolbar { gap: 8px 18px; padding: 0 0 8px; }
+.lean-studio .lean-toolbar-left { flex: 1 1 195px; min-width: 0; }
+.lean-studio .lean-title-input { width: min(225px, 100%); min-width: 0; flex: 0 1 210px; }
+.lean-studio .lean-toolbar-right { gap: 6px; min-width: 0; }
+.lean-studio .lean-toolbar-right button, .lean-studio .ls-empty button {
+  min-height: 33px; padding: 5px 12px; font-size: 13px; white-space: nowrap;
+}
+.lean-studio .lean-toolbar-right .primary-button { color: var(--accent-contrast, white); }
+.lean-studio .lean-toolbar-right button[hidden], .lean-studio .ls-env [hidden],
+.lean-studio .ls-changed[hidden], .kb-dialog .kb-field[hidden] { display: none; }
+.ls-changed { color: var(--muted); font-size: 12px; }
+.ls-env { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; flex-wrap: wrap; }
+.lean-studio .lean-workspace-note {
+  margin: 0; font-size: 12px; line-height: 1.55; min-width: 0; flex: 1 1 170px; overflow-wrap: anywhere;
+}
+.lean-studio .lean-workspace-note:empty { display: none; }
+.ls-env .kb-inline-select { max-width: 100%; }
+.ls-modules, .lean-studio .lean-info-tabs {
+  display: flex; overflow-x: auto; flex: 0 0 auto; gap: 4px; padding: 0 6px; scrollbar-width: thin;
+}
+.ls-modules { padding: 0 0 8px; }
+.lean-studio .lean-info-tab { padding: 10px 7px 9px; margin-bottom: 0; }
+.lean-studio .ls-module, .lean-studio .ls-insert {
+  padding: 5px 10px; flex: none; border: 1px solid transparent; border-radius: 7px; font: inherit;
+  font-size: 12px; background: transparent; color: var(--muted); cursor: pointer; white-space: nowrap;
+}
+.lean-studio .ls-module:hover, .lean-studio .ls-insert:hover { background: var(--soft); color: var(--ink); }
+.lean-studio .ls-module[aria-pressed="true"], .lean-studio .ls-insert {
+  background: var(--kba-accent-tint, var(--soft)); color: var(--accent); border-color: var(--kba-rule, var(--line));
+}
+.lean-studio .ls-insert { margin-right: 6px; font-weight: 600; }
+.lean-studio .lean-symbol-bar { scrollbar-width: thin; }
+.lean-studio .lean-code-editor, .lean-studio .lean-highlight-backdrop, .lean-studio .lean-highlight-backdrop code {
+  font: 14px/22px var(--kba-mono, monospace); tab-size: 2; letter-spacing: 0; font-variant-ligatures: none;
+}
+.lean-studio .lean-line-numbers, .lean-studio .lean-line-numbers > div { line-height: 22px; }
+.lean-studio .lean-line-numbers > div { height: 22px; }
+.lean-studio .lean-split { min-height: 260px; }
+.lean-studio .lean-output-body { gap: 12px; padding: 14px; }
+.lean-studio .lean-output-body > * { flex: 0 0 auto; min-width: 0; }
+.lean-studio .lean-output-body .lean-axiom-row, .lean-studio .lean-output-body .lean-status-banner {
+  align-items: flex-start; flex-wrap: wrap; gap: 6px; overflow-wrap: anywhere;
+}
+.lean-studio .lean-output-body .lean-axiom-row > * { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.lean-studio .lean-diag-item { max-width: 100%; }
+.lean-studio .lean-diag-item pre, .ls-output { white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; }
+.ls-output {
+  background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
+  margin: 0; padding: 12px; font: 13px/1.6 var(--kba-mono, monospace); max-height: 32vh;
+}
+.ls-error { color: var(--danger, #b14840); }
+.ls-build { overflow-wrap: anywhere; font: 12px/1.6 var(--kba-mono, monospace); color: var(--muted); }
+.ls-caution, .lean-studio .lean-status-banner.ls-caution {
+  border-radius: 8px; padding: 10px 12px; margin: 0; font-size: 13px; line-height: 1.65;
+  color: var(--ink); background: color-mix(in srgb, #c88f24 10%, var(--paper));
+  border: 1px solid color-mix(in srgb, #c88f24 27%, var(--paper));
+}
+.ls-empty { padding: clamp(4px, 1vw, 18px); }
+.ls-empty > strong { display: block; color: var(--ink); font-size: 16px; margin-bottom: 14px; }
+.ls-empty p, .ls-progress { color: var(--muted); font-size: 13px; line-height: 1.75; margin: 0 0 10px; }
+.ls-empty button { margin: 6px 8px 0 0; }
+.kb-dialog .ls-start { display: grid; gap: 9px; }
+.ls-start .ls-starter {
+  display: flex; width: 100%; align-items: flex-start; flex-direction: column; gap: 4px;
+  padding: 13px 16px; background: var(--paper); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 10px; cursor: pointer;
+  text-align: left; font: inherit; line-height: 1.6; white-space: normal;
+}
+.ls-start .ls-starter span { color: var(--muted); font-size: 12px; }
+.ls-start .ls-starter:hover, .ls-start .ls-starter:focus-visible { border-color: var(--accent); background: var(--soft); }
+.ls-outline { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.ls-outline .ls-symbol {
+  display: grid; grid-template-columns: 76px 1fr max-content; align-items: baseline; padding: 8px;
+  background: none; color: var(--ink); cursor: pointer; border: 0; border-radius: 6px; text-align: left; gap: 4px;
+}
+.ls-outline .ls-symbol code { font-size: 13px; overflow-wrap: anywhere; }
+.ls-outline .ls-symbol small { color: var(--muted); font-size: 11px; }
+.ls-outline .ls-symbol:hover { background: var(--paper); }
+#kb-view .kb-panel.lean-studio { overflow-y: auto; }
+@container kb (min-width: 901px) {
+  #kb-view .lean-studio .lean-split {
+    grid-template-columns: minmax(0, 1.4fr) minmax(320px, .9fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  #kb-view .lean-studio .lean-editor-box { border-right: 1px solid var(--line); border-bottom: 0; }
+}
+@container kb (max-width: 900px) {
+  #kb-view .lean-studio .lean-split {
+    grid-template-columns: minmax(0,1fr); min-height: 458px;
+    grid-template-rows: minmax(246px,1.2fr) minmax(210px,1fr);
+  }
+  .lean-studio .lean-toolbar-right button { min-height: 31px; font-size: 12px; padding: 4px 8px; }
+  .lean-studio .lean-workspace-note { flex-basis: 100%; }
+  .lean-studio .lean-toolbar-left { flex-wrap: nowrap; }
+  .lean-studio .lean-target-tag { max-width: 130px; }
+}
+@container kb (max-width: 580px) {
+  .lean-studio .lean-toolbar-right {
+    display: grid; gap: 5px; width: 100%; grid-template-columns: repeat(4,minmax(0,1fr));
+  }
+  .lean-studio .lean-toolbar-right button { min-width: 0; padding: 4px; }
+  .lean-studio .lean-toolbar-right button:nth-child(3):nth-last-child(6) { grid-column: span 2; }
+  .lean-studio .lean-toolbar-right button:last-child:not([hidden]) { grid-column: 1 / -1; }
+  .lean-studio .lean-unicode-hint { display: none; }
+  .lean-studio .lean-editor-status { gap: 4px; }
+  .lean-studio .lean-output-body { padding: 10px; }
+  .lean-studio .lean-info-tab { padding-inline: 5px; }
+  .lean-studio .lean-code-editor, .lean-studio .lean-highlight-backdrop, .lean-studio .lean-highlight-backdrop code { font-size: 13px; }
+  .lean-studio .lean-line-numbers { width: 34px; }
+}
+

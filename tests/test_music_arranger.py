@@ -10,13 +10,18 @@ from shiros.domains.music_profiles import identity_id
 
 
 @pytest.mark.integration
-def test_arranger_roundtrip_inheritance_search_and_identity(db_engine: Engine, tmp_path: Path):
+@pytest.mark.parametrize("arranger_kind", ["person", "group"])
+def test_arranger_roundtrip_inheritance_search_and_identity(
+    db_engine: Engine, tmp_path: Path, arranger_kind: str
+):
     s = service(db_engine, tmp_path)
     run(s, "taxonomy-seed")
     arranger = run(
         s,
         "save",
-        object={"kind": "person", "title": "Fixture Arranger", "aliases": ["Arrangement Alias"]},
+        object={
+            "kind": arranger_kind, "title": "Fixture Arranger", "aliases": ["Arrangement Alias"]
+        },
     )["item"]
     composer = run(s, "save", object={"kind": "person", "title": "Fixture Composer"})["item"]
     work = run(
@@ -69,7 +74,9 @@ def test_arranger_roundtrip_inheritance_search_and_identity(db_engine: Engine, t
         {"section": "work", "total": 1}
     ]
     assert (
-        run(s, "list", kind="person", identity_id=identity_id(s.scope, "改编者"))["items"][0]["id"]
+        run(s, "list", kind=arranger_kind, identity_id=identity_id(s.scope, "改编者"))["items"][0][
+            "id"
+        ]
         == arranger["id"]
     )
     for kind, expected in (("work", work), ("recording", recording), ("release", release)):
@@ -94,14 +101,18 @@ def test_arranger_roundtrip_inheritance_search_and_identity(db_engine: Engine, t
 
 
 @pytest.mark.integration
-def test_arranger_targets_subjects_and_track_promotion(db_engine: Engine, tmp_path: Path):
+@pytest.mark.parametrize("arranger_kind", ["person", "group"])
+def test_arranger_targets_subjects_and_track_promotion(
+    db_engine: Engine, tmp_path: Path, arranger_kind: str
+):
     s = service(db_engine, tmp_path)
     person, group, organization = [
         run(s, "save", object={"kind": kind, "title": "Synthetic " + kind})["item"]
         for kind in ("person", "group", "organization")
     ]
-    credits = [{"object_id": person["id"], "role": "arranger"}]
-    for target in (group, organization):
+    arranger = person if arranger_kind == "person" else group
+    credits = [{"object_id": arranger["id"], "role": "arranger"}]
+    for target in (organization,):
         for kind in ("work", "recording"):
             with pytest.raises(ValueError, match="music.invalid_relation"):
                 run(
@@ -109,14 +120,14 @@ def test_arranger_targets_subjects_and_track_promotion(db_engine: Engine, tmp_pa
                     "save",
                     object={
                         "kind": kind,
-                        "title": "Invalid non-person arranger",
+                        "title": "Invalid organization arranger",
                         "relations": [{"object_id": target["id"], "role": "arranger"}],
                     },
                 )
     candidates = run(
         s, "relation-options", kinds=["person", "group", "organization"], relation_role="arranger"
     )
-    assert {str(x["id"]) for x in candidates["items"]} == {str(person["id"])}
+    assert {str(x["id"]) for x in candidates["items"]} == {str(person["id"]), str(group["id"])}
     work = run(s, "save", object={"kind": "work", "title": "Synthetic Work", "relations": credits})[
         "item"
     ]

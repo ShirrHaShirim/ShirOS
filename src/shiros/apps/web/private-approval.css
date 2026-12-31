@@ -1,0 +1,15 @@
+#detail {
+  margin: 0 0 1.25rem; background: var(--soft);
+  border: 1px solid var(--frame-edge); border-radius: calc(var(--radius) * .85);
+  box-shadow: var(--neu-inset); overflow: hidden;
+}
+#detail div:not([hidden]) { display: grid; grid-template-columns: minmax(5.2rem,34%) minmax(0,1fr); gap: .25rem .9rem; align-items: baseline; padding: .7rem .9rem; }
+#detail div + div { border-top: 1px solid var(--line); }
+#detail dt { color: var(--muted); font-size: .8rem; letter-spacing: .05em; }
+#detail dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.approval-body .primary { width: 100%; margin-top: 1.15rem; }
+.approval-body #status:not(:empty) { margin-top: 1rem; padding: 0; }
+@media(max-width:420px) {
+  #detail div:not([hidden]) { grid-template-columns: 1fr; }
+}
+

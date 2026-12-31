@@ -1,11 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="ink" x2="1" y2="1"><stop stop-color="#263c51"/><stop offset="1" stop-color="#101923"/></linearGradient>
-    <linearGradient id="gold" x2="1" y2="1"><stop stop-color="#fff0bd"/><stop offset="1" stop-color="#cda66e"/></linearGradient>
-  </defs>
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#ink)"/>
-  <circle cx="256" cy="256" r="181" fill="none" stroke="#a98862" stroke-opacity=".28" stroke-width="2"/>
-  <path d="M 331 157 C 265 113 170 146 173 210 C 176 251 229 255 266 270 C 327 295 349 335 305 367 C 268 394 211 383 181 357" fill="none" stroke="url(#gold)" stroke-width="30" stroke-linecap="round"/>
-  <path d="M 368 99 L 376 121 L 398 129 L 376 137 L 368 159 L 360 137 L 338 129 L 360 121 Z" fill="#f7e4ad"/>
-  <path d="M 114 279 L 114 324 M 133 268 L 133 335 M 152 286 L 152 317" stroke="#b2d0cd" stroke-width="7" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" role="img" aria-label="ShirOS — שׁ">
+  <!-- Obsidian ink seal with fine inner ivory frame -->
+  <rect x="20" y="20" width="472" height="472" rx="108" fill="#121316" />
+  <rect x="38" y="38" width="436" height="436" rx="92" stroke="#FAF8F4" stroke-opacity="0.16" stroke-width="2.5" />
+
+  <!--
+    Bespoke Ashurit Hebrew Shin (שׁ):
+    Classical broad-nib Hebrew calligraphy — three aligned crown flags with curved brackets,
+    rhythmic stems with generous negative space, and a grounded horizontal base bar.
+  -->
+  <path fill="#FAF8F4" d="
+    M 102 144
+    L 110 122
+    L 182 122
+    C 176 168 175 232 180 288
+    L 234 164
+    C 231 152 224 146 214 144
+    L 222 122
+    L 294 122
+    L 218 308
+    C 212 322 208 332 206 336
+    L 292 336
+    C 334 336 356 312 360 258
+    C 363 212 356 174 344 150
+    C 339 148 331 145 320 144
+    L 328 122
+    L 400 122
+    C 408 164 410 214 404 264
+    C 394 344 354 386 284 386
+    L 164 386
+    C 140 386 128 372 126 346
+    C 122 282 121 214 125 164
+    C 122 152 114 146 102 144
+    Z
+  " />
+
+  <!-- Nekudat ha-Shin (upper-right dot of שׁ) in cinnabar vermilion -->
+  <circle cx="384" cy="82" r="16.5" fill="#C83E3B" />
 </svg>

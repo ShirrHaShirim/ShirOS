@@ -2,7 +2,33 @@
 
 **Personal Knowledge OS / Shared Memory Core** — 以 PostgreSQL 为权威存储、面向多 AI 客户端的个人知识基础设施。
 
-当前源码版本：**0.8.7**。Python ≥ 3.12 · FastAPI · SQLAlchemy Core · PostgreSQL 16 · pgvector · MCP。
+当前源码版本：**0.10.1**。Python ≥ 3.12 · FastAPI · SQLAlchemy Core · PostgreSQL 16 · pgvector · MCP。
+
+0.10.1 支持在 Codex 工作模式菜单中选择 Skydive 桌面操作。原生会话、发言板、附件识别与多窗口操作见[使用说明](docs/native-agents.md)和[工作报告](docs/v0.10.1-report.md)。
+
+当前网页工作台以「对话」为首页。输入框可切换全站检索，点「任务」管理本机研究与复核，点「＋ → ShirCode」编写和检查程序。多组模型连接在「设置 → API 与模型」管理。详见[对话、ShirCode 与编程工作台](docs/shircode-0.1.md)。
+
+在「学术 → ShirLean」中可以用代码写箭胞定义和证明，导出源码与可回放的证书。详见 [ShirLean 使用与推演规则](docs/shirlean.md)。
+
+v0.10.0 将 ShirCode 0.1.0 独立内核、项目任务、资料复核、Lean 工程和 Python 单元工作流纳入发布。Windows 原生端侧栏「对话」打开本地网页工作台。详见 [0.10.0 工作报告](docs/v0.10.0-report.md)、[用户手册](docs/user-manual.md)和[内核构建说明](engine/shircode/README.md)。
+
+v0.9.2 在工作台加入智能对话、跨库检索、文件正文引用、知识池与连续讲义、上次工作位置恢复。本机生成改用独立 llama.cpp。详见 [0.9.2 工作报告](docs/v0.9.2-report.md)、[检索和对话使用说明](docs/unified-retrieval-guide.md)与[离线模型部署](docs/standalone-inference.md)。
+
+v0.9.1 将学术知识卡、依赖图谱与可引用的段落检索接入学术桌面和 MCP。轻度、中度和深入搜索分别支持快速匹配、段落精排和 Gemma 查询扩展。详见 [v0.9.1 技术工作报告](docs/v0.9.1-report.md)。
+
+v0.8.16 优化记忆与档案浏览，加入个人财务和文件版本接口，修复证据等级确认，并更新综述失效规则。详见 [v0.8.16 工作报告](docs/v0.8.16-report.md)。
+
+v0.8.13 新增 MCP 证据等级写入工具 `set_evidence_level`：editor/owner 可在显式请求下调整已有记忆的 E0–E5；E5 仍需 `confirm=true`，变更只追加证据事件与审计。
+
+v0.8.12 提供两库独立隐私审核开关、本地 Gemma 审核与统一待审，修复公共标识误报，并美化审核模式下拉菜单。详见 [v0.8.12 工作报告](docs/v0.8.12-report.md)。
+
+v0.8.11 将综述与修订改为卡片和独立详情页，修复长正文滚动及核心原则操作区间距，增加版本对照，并将领域关联扩展到现有艺术门类。审核规则保持不变。详见 [v0.8.11 工作报告](docs/v0.8.11-report.md)。
+
+v0.8.10 将普通音乐写入改为对象锁并行，事件按批次追踪；同对象冲突、作品树与合并结构仍受保护。详见 [v0.8.10 技术工作报告](docs/v0.8.10-report.md)。
+
+v0.8.9 接通维护任务删除，合并展示同一人物的多项创作职责，并交付文学章节编辑与十七种门类。网页版、桌面 full/core 分发包、使用说明和 prompt 统一更新。详见 [v0.8.9 工作报告](docs/v0.8.9-report.md)。
+
+v0.8.8 修正各领域“人物 / 组织总览”按钮缺失的箭头图标，补齐人物资料编辑入口、文学作品删除与语言选择。详见 [v0.8.8 工作报告](docs/v0.8.8-report.md)。
 
 v0.8.7 改进音乐关联搜索，使用事务版本校验的邻接索引，避免每次输入重建整库闭包；提供非音乐艺术库 MCP 建档、修改、可恢复删除与合并。详见 [v0.8.7 工作报告](docs/v0.8.7-report.md) 与 [艺术库 Agent 接口](docs/art-agent-mcp.md)。
 
@@ -14,13 +40,13 @@ v0.8.7 改进音乐关联搜索，使用事务版本校验的邻接索引，避�
 
 | 子系统 | 实现与边界 |
 | --- | --- |
-| Shared Memory | 来源、不可变修订、标签、撤销、幂等回执与有序事件；精确、关键词、向量和混合检索 |
+| Shared Memory | 来源、不可变修订、标签、撤销、幂等回执与批次事件；精确、关键词、向量和混合检索 |
 | Knowledge | L2 权威对象引用、L1 领域综述、L0 全局核心；租约、依赖指纹、过期检测、候选审核与显式发布 |
 | Music | Work / Recording / Release / Track 独立身份；人物、组合、组织、关系、分类、评价历史与图片 |
 | Files & Conversations | 原件文件库、官方 JSON/ZIP 导入、按会话授权的增量采集；附件与正文独立授权 |
 | Workbench | 本机网页工作台、中英文界面、受保护图片读取、嵌套音乐浏览 |
 | Art Library | 文学原文／译文、电影与剧集、绘画、装置、摄影、建筑、戏剧；共享人物与跨领域关联 |
-| MCP | 24 个工具；stdio 与受认证的本机 Streamable HTTP，服务端绑定身份和 scope；音乐与艺术写入独立授权 |
+| MCP | 按服务端 tools/list 发现工具；stdio 与受认证的本机 Streamable HTTP，服务端绑定身份和 scope；音乐与艺术写入独立授权 |
 | Windows Desktop | pywebview / PyInstaller / Inno Setup；full/core 功能模式与独立数据目录 |
 
 0.7.20 继续改进图遍历和快照复用：整库副本导入 100 条新发行由 53.9 秒降至 2.8 秒。图片编码移出写锁，导入预览与状态查询可在写入期间返回；精选、常听先取集合再筛选。
@@ -113,7 +139,7 @@ uv run shiros integration          # 需要 SHIROS_TEST_DATABASE_URL
 
 集成测试使用名称以 `_test` 结尾的专用数据库，连接信息通过进程环境注入。Windows 便携环境可用 `uv run python scripts/local_db.py test`。备份工具、浏览器回归与当前类型检查债务见 [开发说明](docs/development.md) 和 [验证记录](docs/source-publication-20261014.md)。
 
-迁移 head：`0031_music_catalog_sort`。升级前备份，保留完整 Alembic 迁移链。源码仓库更新不会迁移或删除本机个人数据库。
+迁移 head：`0044_batch_compat`。升级前备份，保留完整 Alembic 迁移链。源码仓库更新不会迁移或删除本机个人数据库。
 
 ## 目录与文档
 

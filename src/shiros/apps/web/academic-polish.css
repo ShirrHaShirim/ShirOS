@@ -1,0 +1,203 @@
+/* Keep search and the user's place in the same scroll pane. */
+#kb-view :is(.kbl-library,.kbl-projects) { scroll-padding-block:64px 18px; }
+#kb-view :is(.kbl-search-tools,.kbl-projects-bar) {
+  position:sticky;
+  inset-block-start:0;
+  z-index:3;
+  padding:8px 0;
+  margin-block:-8px 8px;
+  background:var(--kba-paper);
+}
+#kb-view .kbl-projects-bar { margin-block-end:16px; }
+#kb-view .kbl-shelf-toggle { display:none; }
+#kb-view .kbl-filter-button[aria-expanded="true"],
+#kb-view .kbl-domain-pill.is-current,
+#kb-view .kbl-sub-chip.is-current {
+  background:var(--kba-accent-wash);
+  color:var(--accent);
+  border-color:color-mix(in srgb,var(--accent) 30%,var(--line));
+}
+#kb-view :is(.kbl-sub-chip,.kbl-domain-pill) {
+  max-width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  text-align:start;
+}
+#kb-view .kbl-sub-chip { border-radius:5px; padding-inline:4px; }
+#kb-view .kbl-sub-strip { gap:3px 8px; }
+#kb-view :is(.kbl-mono-subrow,.kbl-entry) { width:100%; margin-inline:0; }
+#kb-view .kbl-entry:focus-visible { outline-offset:-2px; border-radius:6px; }
+#kb-view .kbl-mono-subrow:focus-within { background:var(--kba-accent-tint); }
+#kb-view .kbl-mono-subacts button { min-height:30px; min-width:30px; }
+#kb-view .kbl-mono-sublink { min-height:30px; }
+#kb-view .kbl-mono-sublink small { padding-top:1px; }
+
+/* The graph control plane bounds its own dropdowns, including in landscape. */
+#kb-view .kg-workspace { min-height:0; }
+#kb-view .kg-plane { container-type:size; min-height:0; }
+#kb-view .kg-hits {
+  max-height:min(330px,calc(100cqh - 65px));
+  overscroll-behavior:contain;
+}
+#kb-view :is(.kg-neighbor,.kg-hit,.kg-tooltip) { overflow-wrap:anywhere; }
+#kb-view .kg-hit[aria-selected="true"] {
+  background:var(--kba-accent-wash);
+  box-shadow:inset 3px 0 var(--accent);
+}
+#kb-view .kg-details { overscroll-behavior:contain; }
+#kb-view .kg-detail-top {
+  position:sticky;
+  inset-block-start:-1px;
+  background:var(--kba-chrome);
+  z-index:1;
+}
+#kb-view .kg-zoom .kg-icon { width:34px; height:34px; }
+#kb-view .kg-zoom-value { font-size:12px; color:var(--ink); }
+
+/* The compact outline and the wide reading rail use the same heading ids. */
+#kb-view .kl-outline-select { display:none; }
+#kb-view .kl-toc { position:relative; overscroll-behavior:contain; }
+#kb-view .kl-toc .kl-link[aria-current] {
+  color:var(--accent);
+  background:var(--kba-accent-tint);
+  box-shadow:inset 2px 0 var(--accent);
+  font-weight:600;
+}
+#kb-view .kl-panel :is(.kl-title,.kl-source):focus {
+  outline:none;
+  box-shadow:inset 3px 0 var(--accent);
+}
+#kb-view .kl-panel .kl-title { padding-block:17px; font-size:clamp(19px,3cqw,25px); }
+#kb-view .kl-editor-status {
+  display:flex;
+  gap:12px;
+  align-items:center;
+  padding:8px 18px;
+  border-top:1px solid var(--kba-rule);
+  color:var(--muted);
+  font-size:12px;
+  line-height:1.5;
+}
+#kb-view .kl-editor-status [role=status] { margin-inline-end:auto; color:var(--accent); }
+#kb-view .kl-editor-status kbd { font:inherit; }
+.kb-dialog:has(.kl-picker-list) .kb-dialog-footer:empty { display:none; }
+.kb-dialog:has(.kl-picker-list) .kl-search { margin-top:0; }
+.kb-dialog .kl-picker-row:focus-visible { outline-offset:-2px; background:var(--accent-soft); }
+.kl-picker-list { overscroll-behavior:contain; }
+
+@container kb (max-width:680px) {
+  #kb-view .kbl-library:has(.kbl-search-tools) { scroll-padding-block-start:106px; }
+  #kb-view .kbl-epigraph { padding-block-end:12px; margin-block-end:14px; }
+  #kb-view .kbl-epigraph figure { margin-block:10px 0; }
+  #kb-view .kbl-hero-foot { margin-block-start:8px; }
+  #kb-view .kbl-controls { grid-template-columns:repeat(2,minmax(0,1fr)); padding:10px; }
+  #kb-view .kbl-shelf { gap:4px; margin-block-end:10px; }
+  #kb-view .kbl-shelf-toggle {
+    display:flex;
+    gap:8px;
+    align-items:center;
+    min-height:38px;
+    color:var(--muted);
+    background:var(--kba-card);
+    border:1px solid var(--kba-rule);
+    border-radius:var(--kba-radius-ctrl);
+    padding:7px 12px;
+    font-size:13px;
+  }
+  #kb-view .kbl-shelf-toggle strong {
+    margin-inline-start:auto;
+    max-width:65%;
+    overflow:hidden;
+    white-space:nowrap;
+    text-overflow:ellipsis;
+    color:var(--ink);
+    font-weight:550;
+  }
+  #kb-view .kbl-shelf-toggle::after {
+    content:'';
+    width:6px;
+    height:6px;
+    border-right:1.5px solid currentColor;
+    border-bottom:1.5px solid currentColor;
+    transform:rotate(45deg) translateY(-2px);
+  }
+  #kb-view .kbl-shelf-toggle[aria-expanded=true]::after { transform:rotate(225deg); }
+  #kb-view .kbl-shelf-toggle[aria-expanded=false] ~ * { display:none; }
+  #kb-view :is(.kbl-domain-pill,.kbl-sub-chip) { min-height:32px; align-items:center; }
+  #kb-view .kbl-sub-strip { padding-inline-start:5px; margin-inline-start:0; }
+  #kb-view .kbl-projects-header { gap:10px; margin-block-end:16px; padding-block-end:14px; }
+  #kb-view .kbl-mono-card { padding:14px; }
+  #kb-view .kbl-mono-subrow { display:grid; gap:2px; padding-inline:0; }
+  #kb-view .kbl-mono-sublink { justify-content:space-between; }
+  #kb-view .kbl-mono-subacts { justify-content:space-between; }
+  #kb-view .kbl-mono-subacts .kbl-text { font-size:12px; color:var(--accent); }
+  #kb-view .kl-reading { flex-direction:column; }
+  #kb-view .kl-outline-select {
+    display:block;
+    width:calc(100% - 24px);
+    flex:none;
+    margin:8px 12px 0;
+    padding:7px 10px;
+    font:inherit;
+    font-size:13px;
+    color:var(--ink);
+    border:1px solid var(--line);
+    border-radius:8px;
+    background:var(--kba-card);
+    text-overflow:ellipsis;
+  }
+  #kb-view .kl-panel > .kl-bar :is(.kl-action,.kl-primary,.kl-link) {
+    font-size:12px;
+    padding:7px;
+    min-height:34px;
+  }
+}
+
+/* The two language labels, environment chooser and shell sidebar all change
+   independently. Keep a wrapping fallback even when a single row should fit. */
+#kb-view .kb-nav-tabs {
+  height:auto;
+  align-self:stretch;
+  flex-wrap:wrap;
+  overflow:visible;
+}
+#kb-view .kb-nav-tabs button { min-height:36px; }
+@container kb (max-width:840px) {
+  #kb-view .kb-nav-tabs { gap:2px; }
+  #kb-view .kb-nav-tabs button { padding-inline:6px; }
+}
+@container kb (max-width:600px) {
+  #kb-view .kb-nav-tabs svg { display:none; }
+  #kb-view .kb-nav-tabs button { padding-inline:4px; }
+  #kb-view .kb-shell-rail { gap:6px; padding-inline:8px; }
+}
+/* Four reading destinations, then three tools, without an orphaned tab. */
+@container kb (max-width:430px) {
+  #kb-view .kb-shell-rail { padding:3px 6px; gap:4px; }
+  #kb-view .kb-nav-tabs {
+    height:auto;
+    flex:1;
+    display:grid;
+    grid-template-columns:repeat(12,minmax(0,1fr));
+    gap:2px;
+  }
+  #kb-view .kb-nav-tabs button {
+    grid-column:span 3;
+    min-height:32px;
+    border-radius:7px;
+    padding:2px 3px;
+    min-width:0;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+  #kb-view .kb-nav-tabs button:nth-child(n+5) { grid-column:span 4; }
+  #kb-view .kb-nav-tabs button[aria-current] { background:var(--kba-accent-wash); color:var(--accent); }
+  #kb-view .kb-nav-tabs button[aria-current]::after { display:none; }
+  #kb-view .kb-nav-actions { flex-direction:column; gap:4px; }
+  #kb-view .kb-nav-actions:empty { display:none; }
+  #kb-view .kb-nav-actions .kb-env-switcher { display:inline-flex; min-height:30px; }
+  #kb-view .kb-nav-actions .kb-env-pill-label { display:none; }
+  #kb-view .kb-lean-status-dot { padding-inline:6px; }
+  #kb-view .kg-header { padding:6px 9px; }
+  #kb-view .kg-hits { width:calc(100cqw - 16px); }
+}

@@ -1,0 +1,408 @@
+/* ============================================================================
+   ShirOS Academic Atelier — Swiss Monograph & Quiet Editorial Design System
+   Radical restraint ("Less, but better"): zero redundant vertical icon rail,
+   whisper-quiet underline tabs, generous typography, hairline rules, and
+   compact non-native pickers across every Academic surface.
+   ============================================================================ */
+
+#kb-view {
+  --kba-serif: Georgia, "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun", serif;
+  --kba-sans: var(--font-ui, inherit);
+  --kba-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --kba-paper: var(--paper);
+  --kba-chrome: color-mix(in srgb, var(--soft) 52%, var(--paper));
+  --kba-card: color-mix(in srgb, var(--soft) 36%, var(--paper));
+  --kba-wash: color-mix(in srgb, var(--soft) 58%, var(--paper));
+  --kba-accent-tint: color-mix(in srgb, var(--accent) 7%, var(--paper));
+  --kba-accent-wash: color-mix(in srgb, var(--accent) 13%, var(--paper));
+  --kba-rule: color-mix(in srgb, var(--line) 72%, transparent);
+  --kba-rule-strong: var(--line);
+
+  --kba-radius-frame: 14px;
+  --kba-radius-card: 10px;
+  --kba-radius-ctrl: 8px;
+
+  --kba-shadow-frame: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 28px rgba(15, 23, 42, 0.035);
+  --kba-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.025);
+  --kba-shadow-float: 0 12px 34px rgba(15, 23, 42, 0.13);
+}
+
+html[data-color-mode="dark"] #kb-view {
+  --kba-chrome: color-mix(in srgb, var(--soft) 68%, var(--paper));
+  --kba-card: color-mix(in srgb, var(--soft) 48%, var(--paper));
+  --kba-wash: color-mix(in srgb, var(--soft) 62%, var(--paper));
+  --kba-accent-tint: color-mix(in srgb, var(--accent) 12%, var(--paper));
+  --kba-accent-wash: color-mix(in srgb, var(--accent) 19%, var(--paper));
+  --kba-shadow-frame: 0 6px 26px rgba(0, 0, 0, 0.30);
+  --kba-shadow-card: none;
+  --kba-shadow-float: 0 14px 38px rgba(0, 0, 0, 0.48);
+}
+
+/* ── Single Luminous Paper Shell (Zero Double/Triple Sidebar Clutter) ────── */
+#kb-view .kb-shell-frame {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--kba-rule);
+  border-radius: var(--kba-radius-frame);
+  background: var(--kba-paper);
+  box-shadow: var(--kba-shadow-frame);
+}
+
+/* ── Whisper-Quiet Top Underline Navigation Bar (Linear / Craft Craft) ───── */
+.kb-shell-rail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 clamp(14px, 2.2vw, 26px);
+  border-bottom: 1px solid var(--kba-rule);
+  background: var(--kba-paper);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.kb-nav-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  height: 48px;
+}
+
+.kb-nav-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.kb-nav-tabs button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  appearance: none;
+  padding: 0 12px;
+  margin: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 0;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 150ms ease;
+}
+
+.kb-nav-tabs button:hover {
+  color: var(--ink);
+}
+
+.kb-nav-tabs button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+  border-radius: 6px;
+}
+
+.kb-nav-tabs button[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 620;
+}
+
+.kb-nav-tabs button[aria-current="page"]::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+}
+
+.kb-nav-tabs svg {
+  display: block;
+  width: 14.5px;
+  height: 14.5px;
+  flex-shrink: 0;
+  opacity: 0.65;
+  transition: opacity 150ms ease, color 150ms ease;
+}
+
+.kb-nav-tabs button:hover svg {
+  opacity: 0.9;
+}
+
+.kb-nav-tabs button[aria-current="page"] svg {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.kb-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.kb-shell-rail .kb-shell-create {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  appearance: none;
+  height: 31px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--kba-rule-strong));
+  border-radius: var(--kba-radius-ctrl);
+  background: var(--kba-accent-tint);
+  color: var(--accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.kb-shell-rail .kb-shell-create svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.kb-shell-rail .kb-shell-create:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast, var(--paper));
+}
+
+.kb-shell-rail .kb-shell-create:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Main Content Stage ──────────────────────────────────────────────────── */
+.kb-shell-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  background: var(--kba-paper);
+}
+
+.kb-shell-content > .kb-panel {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.kb-shell-content.is-tool > .kb-panel {
+  padding: 14px 20px 16px;
+}
+
+/* Harmonized Lean 4 / Python Split Surfaces */
+#kb-view .lean-split {
+  border-color: var(--kba-rule);
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+#kb-view .lean-symbol-bar,
+#kb-view .lean-editor-status,
+#kb-view .lean-line-numbers,
+#kb-view .lean-output-head {
+  background: var(--kba-chrome);
+  border-color: var(--kba-rule);
+}
+
+#kb-view .lean-title-input {
+  height: 34px;
+  min-height: 34px;
+  border-radius: var(--kba-radius-ctrl);
+  border-color: var(--kba-rule-strong);
+}
+
+/* ── Unified Non-Native Picker Triggers (Overrides desktop-settings.css flex:0 1 245px!) ── */
+#kb-view .review-mode-picker.kb-picker-trigger {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  height: 34px;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px 0 11px;
+  border: 1px solid var(--kba-rule-strong);
+  border-radius: var(--kba-radius-ctrl);
+  background: var(--kba-paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  box-shadow: none;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+#kb-view .review-mode-picker.kb-picker-trigger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--kba-rule-strong));
+  background: var(--kba-card);
+}
+
+#kb-view .review-mode-picker.kb-picker-trigger[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: var(--kba-accent-tint);
+  color: var(--accent);
+}
+
+#kb-view .review-mode-picker.kb-picker-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+#kb-view .review-mode-picker.kb-picker-trigger .review-mode-picker-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Full-width form picker (Filters & Monograph chapter) — NEVER stretches vertically! */
+#kb-view .review-mode-picker.kb-picker-trigger.kb-picker-full {
+  flex: 0 0 auto;
+  width: 100%;
+  height: 34px;
+  min-height: 34px;
+}
+
+/* Ultra-compact ghost sort picker — NEVER stretches to 245px or 100% on 390px! */
+#kb-view .review-mode-picker.kb-picker-trigger.kb-picker-quiet {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  max-width: 150px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px 0 9px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#kb-view .review-mode-picker.kb-picker-trigger.kb-picker-quiet:hover:not(:disabled),
+#kb-view .review-mode-picker.kb-picker-trigger.kb-picker-quiet[aria-expanded="true"] {
+  background: var(--kba-wash);
+  border-color: var(--kba-rule);
+  color: var(--ink);
+}
+
+/* Frosted Graph toolbar picker */
+#kb-view .review-mode-picker.kb-picker-trigger.kb-picker-glass {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  height: 36px;
+  min-height: 36px;
+  max-width: clamp(118px, 32%, 224px);
+  background: var(--kg-glass, var(--kba-paper));
+  border-color: var(--kg-stroke, var(--kba-rule-strong));
+  border-radius: 8px;
+  font-size: 12px;
+  backdrop-filter: blur(8px);
+}
+
+/* ── Neumorphic Harmonization ────────────────────────────────────────────── */
+html[data-theme="neumorphic"] #kb-view .kb-shell-frame {
+  border-color: transparent;
+  box-shadow: var(--neu-small);
+}
+
+html[data-theme="neumorphic"] #kb-view .review-mode-picker.kb-picker-trigger:not(.kb-picker-quiet) {
+  border-color: transparent;
+  box-shadow: var(--neu-small);
+}
+
+/* ── Responsive Breakpoints (Container Queries) ──────────────────────────── */
+@container kb (max-width: 900px) {
+  .kb-shell-content.is-tool > .kb-panel {
+    padding: 10px 12px 12px;
+  }
+
+  #kb-view .lean-split {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(240px, 1.15fr) minmax(200px, 0.85fr);
+  }
+
+  #kb-view .lean-editor-box {
+    border-right: 0;
+    border-bottom: 1px solid var(--kba-rule);
+  }
+}
+
+@container kb (max-width: 680px) {
+  .kb-shell-rail {
+    min-height: 44px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .kb-nav-tabs {
+    height: 44px;
+    gap: 2px;
+  }
+
+  .kb-nav-tabs button {
+    padding: 0 9px;
+    font-size: 12.5px;
+    gap: 5px;
+  }
+
+  .kb-nav-tabs svg {
+    width: 13.5px;
+    height: 13.5px;
+  }
+
+  .kb-shell-rail .kb-shell-create {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+}
+
+@container kb (max-width: 440px) {
+  .kb-nav-tabs button {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+
+  .kb-nav-tabs svg {
+    display: none;
+  }
+
+  .kb-shell-rail .kb-shell-create span {
+    display: none;
+  }
+
+  .kb-shell-rail .kb-shell-create {
+    width: 30px;
+    padding: 0;
+  }
+}

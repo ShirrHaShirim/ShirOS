@@ -1,0 +1,19 @@
+/* Anchored outside overflow containers, including native dialogs and select popovers. */
+html #shiros-hint[role=tooltip] {
+  position:fixed; inset:auto; z-index:2147483646; box-sizing:border-box; margin:0;
+  width:max-content; min-width:0; max-width:min(330px,calc(100vw - 18px)); max-height:calc(100dvh - 18px);
+  overflow:hidden; overflow-wrap:anywhere; white-space:pre-line; text-align:start;
+  font:500 12.5px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif; letter-spacing:.01em;
+  color:var(--ink); background:var(--paper); padding:7px 11px; border:1px solid var(--line);
+  border-radius:9px; box-shadow:0 2px 4px #12182a08,0 5px 18px #12182a1c;
+  pointer-events:none; user-select:none;
+}
+html[data-theme-style=folio] #shiros-hint[role=tooltip] { border-radius:6px; }
+html[data-theme-style=studio] #shiros-hint[role=tooltip] { border-radius:4px; box-shadow:2px 2px 0 var(--line); }
+html[data-theme-style=cyanotype] #shiros-hint[role=tooltip] { border-radius:5px; border-color:var(--accent); }
+html[data-theme-style=neumorphic] #shiros-hint[role=tooltip] { border-radius:12px; box-shadow:var(--raised); }
+html[data-color-mode=dark] #shiros-hint[role=tooltip] { border-color:color-mix(in srgb,var(--ink) 24%,var(--paper)); }
+@media(prefers-reduced-motion:no-preference) {
+  html #shiros-hint[role=tooltip] { animation:shiros-hint-in .14s cubic-bezier(.2,.75,.24,1); }
+  @keyframes shiros-hint-in { from { opacity:0; transform:translateY(3px); } }
+}

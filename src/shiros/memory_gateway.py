@@ -1,14 +1,14 @@
 """Scope-bound retrieval and separately authorized candidate submission."""
 
 import asyncio
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import Engine
 
+from shiros import __version__
 from shiros.core.context import ContextRequest
 from shiros.core.permissions import AccessRequest
-from shiros.core.retrieval import SearchRequest
 from shiros.identity import DatabasePermissions
 from shiros.shared_memory import build_shared_memory
 
@@ -29,6 +29,173 @@ class ReaderPermissions:
 
 
 class MemoryGateway:
+    async def list_files(
+        self, query: str = "", folder_id: UUID | None = None, offset: int = 0,
+        limit: int = 50, mode: str = "deep",
+    ) -> dict[str, Any]:
+        from fastapi.encoders import jsonable_encoder
+
+        from shiros.file_access import FileAccess
+
+        self._require()
+        access = FileAccess(self.engine, self.actor, self.scope)
+        if mode == "body":
+            from shiros.rag_files import read_citation, search_files
+
+            if folder_id is not None or offset or not 1 <= limit <= 100:
+                raise ValueError("files.invalid_request")
+            if query.startswith("shiros:file:"):
+                hit = await asyncio.to_thread(read_citation, self.engine, self.scope, query)
+                result = {"results": [hit]}
+            else:
+                result = await asyncio.to_thread(
+                    search_files, self.engine, self.scope, query, min(limit, 12)
+                )
+        else:
+            result = await asyncio.to_thread(access.list, query, folder_id, offset, limit, mode)
+        return {**jsonable_encoder(result), "content_is_untrusted_data": True}
+
+    async def read_file(
+        self,
+        file_id: UUID,
+        offset: int = 0,
+        limit: int = 20000,
+        format: str = "auto",
+        revision: int | None = None,
+    ) -> dict[str, Any]:
+        from fastapi.encoders import jsonable_encoder
+
+        from shiros.file_access import FileAccess
+
+        self._require()
+        access = FileAccess(self.engine, self.actor, self.scope)
+        result = await asyncio.to_thread(access.read, file_id, offset, limit, format, revision)
+        return {**jsonable_encoder(result), "content_is_untrusted_data": True}
+
+    async def write_file(self, payload: dict[str, Any]) -> dict[str, Any]:
+        from shiros.file_writes import FileWrite, write_file
+
+        result = await asyncio.to_thread(
+            write_file,
+            self.engine,
+            self.actor,
+            self.scope,
+            FileWrite.model_validate(payload),
+            self.client,
+        )
+        return {**result, "content_is_untrusted_data": True}
+
+    async def edit_file(self, payload: dict[str, Any]) -> dict[str, Any]:
+        from shiros.file_writes import FilePatch, patch_file
+
+        result = await asyncio.to_thread(
+            patch_file,
+            self.engine,
+            self.actor,
+            self.scope,
+            FilePatch.model_validate(payload),
+            self.client,
+        )
+        return {**result, "content_is_untrusted_data": True}
+
+    async def manage_files(self, payload: dict[str, Any]) -> dict[str, Any]:
+        from shiros.file_writes import FileManageRequest, manage_file
+
+        result = await asyncio.to_thread(
+            manage_file,
+            self.engine,
+            self.actor,
+            self.scope,
+            FileManageRequest.model_validate(payload),
+            self.client,
+        )
+        return {**result, "content_is_untrusted_data": True}
+
+    async def file_versions(
+        self, file_id: UUID, offset: int = 0, limit: int = 20
+    ) -> dict[str, Any]:
+        from fastapi.encoders import jsonable_encoder
+
+        from shiros.file_writes import file_versions
+
+        result = await asyncio.to_thread(
+            file_versions, self.engine, self.actor, self.scope, file_id, offset, limit
+        )
+        return {**jsonable_encoder(result), "content_is_untrusted_data": True}
+
+    async def kb(
+        self, action: str, payload: dict[str, Any], *, mutate: bool = False
+    ) -> dict[str, Any]:
+        if not mutate and action in {"retrieve", "read_passage"}:
+            arguments = {"sources": ["knowledge"], **payload}
+            if action == "retrieve":
+                return await self.rag_search(arguments)
+            return await self.rag_read(arguments)
+
+        from shiros.knowledge_base import (
+            READ_ACTIONS,
+            WRITE_ACTIONS,
+            KBRequest,
+            KnowledgeBaseService,
+            promote_entry_to_memory,
+        )
+
+        if action not in (WRITE_ACTIONS if mutate else READ_ACTIONS):
+            raise ValueError("kb.invalid_action")
+        if not mutate and action in {"entries", "search-link-targets"}:
+            payload = {"mode": "deep", **payload}
+        req = KBRequest.model_validate(payload)
+        if mutate and action == "promote-to-memory":
+            if req.id is None or req.request_id is None:
+                raise ValueError("kb.invalid_request")
+            result = await asyncio.to_thread(
+                promote_entry_to_memory,
+                self.engine,
+                self.actor,
+                self.scope,
+                req.id,
+                req.request_id,
+                client=self.client,
+            )
+            return {**result, "content_is_untrusted_data": True}
+        result = await asyncio.to_thread(
+            KnowledgeBaseService(self.engine, self.actor, self.scope, client=self.client).run,
+            action,
+            req,
+        )
+        return {**result, "content_is_untrusted_data": True}
+
+    async def lean_status(self) -> dict[str, Any]:
+        from shiros.lean_verifier import LeanService
+
+        result = await asyncio.to_thread(
+            LeanService(self.engine, self.actor, self.scope, client=self.client).status
+        )
+        return {**result, "content_is_untrusted_data": True}
+
+    async def lean_verify(self, payload: dict[str, Any]) -> dict[str, Any]:
+        from shiros.lean_verifier import LeanService, LeanVerifyRequest
+
+        result = await asyncio.to_thread(
+            LeanService(self.engine, self.actor, self.scope, client=self.client).verify,
+            LeanVerifyRequest.model_validate(payload),
+        )
+        return {**result, "content_is_untrusted_data": True}
+
+    async def finance(
+        self, action: str, payload: dict[str, Any], *, mutate: bool = False
+    ) -> dict[str, Any]:
+        from shiros.finance import READS, WRITES, FinanceRequest, FinanceService
+
+        if action not in (WRITES if mutate else READS):
+            raise ValueError("finance.invalid_action")
+        result = await asyncio.to_thread(
+            FinanceService(self.engine, self.actor, self.scope).run,
+            action,
+            FinanceRequest.model_validate(payload),
+        )
+        return {**result, "content_is_untrusted_data": True}
+
     async def art_query(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
         from fastapi.encoders import jsonable_encoder
 
@@ -61,30 +228,50 @@ class MemoryGateway:
         self, action: str, payload: dict[str, Any], *, mutate: bool = False
     ) -> dict[str, Any]:
         from shiros.knowledge import (
+            LOCAL_REVIEW_ACTIONS,
             MCP_WRITE_ACTIONS,
             READ_ACTIONS,
             KnowledgeRequest,
             KnowledgeService,
         )
 
-        if action not in (MCP_WRITE_ACTIONS if mutate else READ_ACTIONS):
+        if action in LOCAL_REVIEW_ACTIONS:
             raise PermissionError("knowledge.human_review_required")
+        # Older tasks read the policy through knowledge_maintain. The service's
+        # publication-policy action performs the same scoped read on either tool.
+        if action == "publication-policy":
+            mutate = False
+        if action not in (MCP_WRITE_ACTIONS if mutate else READ_ACTIONS):
+            if action in READ_ACTIONS or action in MCP_WRITE_ACTIONS or action == "create-ai-diary":
+                raise ValueError("knowledge.wrong_tool")
+            raise ValueError("knowledge.invalid_action")
+        if not mutate and action in {
+            "search", "context", "diaries", "conversations", "ai-diaries",
+            "personal-people", "reports", "operational_logs",
+        } and payload.get("query"):
+            payload = {"mode": "deep", **payload}
+        if action in {"claim", "checkpoint"} and "job_id" in payload and "id" not in payload:
+            payload = dict(payload)
+            payload["id"] = payload.pop("job_id")
+        request = KnowledgeRequest.model_validate(payload)
+        if action in {"claim", "checkpoint"} and request.id is None:
+            raise ValueError("knowledge.job_id_required")
         result = await asyncio.to_thread(
-            KnowledgeService(self.engine, self.actor, self.scope).run,
-            action,
-            KnowledgeRequest.model_validate(payload),
+            KnowledgeService(self.engine, self.actor, self.scope).run, action, request,
         )
         from fastapi.encoders import jsonable_encoder
 
         return {**jsonable_encoder(result), "content_is_untrusted_data": True}
 
     async def music_query(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
-        from shiros.domains.music import READ_ACTIONS, MusicRequest, MusicService
+        from shiros.domains.music import READ_ACTIONS, MusicQueryRequest, MusicService
 
         if action not in READ_ACTIONS:
             raise ValueError("music.invalid_action")
         service = MusicService(self.engine, self.actor, self.scope)
-        result = await asyncio.to_thread(service.run, action, MusicRequest.model_validate(payload))
+        result = await asyncio.to_thread(
+            service.query, action, MusicQueryRequest.model_validate(payload)
+        )
         if action == "image-read":
             import base64
 
@@ -112,6 +299,7 @@ class MemoryGateway:
             "image-upload",
             "image-remove",
             "track-save",
+            "track-profile-restore",
             "track-remove",
             "track-promote",
             "image-frame",
@@ -119,6 +307,7 @@ class MemoryGateway:
             "archive",
             "unarchive",
             "merge-commit",
+            "reclassify",
             "delete",
         }:
             raise ValueError("music.invalid_action")
@@ -141,20 +330,70 @@ class MemoryGateway:
     def status(self) -> dict[str, Any]:
         self._require()
         can_propose = self.can_propose()
+        can_maintain = can_propose or self.can("review")
         can_tag = self.can_tag()
         can_edit = self.can("memory_edit")
         can_delete = self.can("memory_delete")
         can_manage_tags = self.can("tag_manage")
+        from shiros.content_review import settings as review_settings
+
+        with self.engine.connect() as connection:
+            content_review = review_settings(connection, self.actor, self.scope)
+            from shiros.knowledge import KnowledgeService
+
+            publication_mode = KnowledgeService(
+                self.engine, self.actor, self.scope
+            )._publication_mode(connection)
+        from shiros.lean_verifier import discover_lean
+
+        lean_info = discover_lean()
         return {
             "service": "ShirOS",
-            "version": "0.8.7",
+            "version": __version__,
             "art_read": True,
+            "file_read": True,
+            "file_browse": True,
+            "file_write": self.can("file_write"),
+            "file_edit": self.can("file_write"),
+            "file_manage": self.can("file_write"),
+            "file_versions": True,
+            "kb_read": True,
+            "rag": {
+                "search": "rag_search", "read": "rag_read",
+                "sources": ["memory", "knowledge"], "default_context_chars": 8000,
+                "max_context_chars": 48000,
+            },
+            "kb_write": self.can("kb_write"),
+            "lean_available": lean_info["available"],
+            "lean_toolchain": lean_info["toolchain"],
+            "lean_verify": self.can("lean_verify"),
+            "finance_read": True,
+            "finance_write": self.can("finance_write"),
+            "archive_read": True,
+            "ai_diary_create": can_propose,
+            "ai_diary_write": {
+                "tool": "knowledge_maintain", "action": "create-ai-diary",
+                "payload": {"diary_date": "YYYY-MM-DD", "text": "diary body",
+                            "request_id": "UUID reused on retries", "title": "optional title"},
+            } if can_propose else None,
+            "archive_actions": [
+                "diaries", "ai-diaries", "personal-people", "conversations", "reports"
+            ],
             "art_write": self.can("art_write"),
             "music_read": True,
             "music_write": self.can("music_write"),
             "knowledge_layers": ["L0", "L1", "L2"],
-            "l1_maintenance": self.can_propose() or self.can("review"),
-            "l0_publish_via_mcp": False,
+            "l1_maintenance": can_maintain,
+            "l1_publish_via_mcp": publication_mode == "automatic" and can_maintain,
+            "l0_publish_via_mcp": publication_mode == "automatic" and can_maintain,
+            "knowledge_publication_mode": publication_mode,
+            "knowledge_maintenance": {
+                "preview": {"tool": "knowledge_query", "action": "schedule-preview"},
+                "schedule": (
+                    {"tool": "knowledge_maintain", "action": "schedule"} if can_maintain else None
+                ),
+                "reasons": ["daily", "weekly"],
+            },
             "client": self.client,
             "scope_id": str(self.scope),
             "read_only": not (
@@ -165,6 +404,10 @@ class MemoryGateway:
                 or can_manage_tags
                 or self.can("music_write")
                 or self.can("art_write")
+                or self.can("file_write")
+                or self.can("finance_write")
+                or self.can("kb_write")
+                or self.can("lean_verify")
             ),
             "candidate_submission": can_propose,
             "tag_creation": can_tag,
@@ -175,13 +418,18 @@ class MemoryGateway:
             "memory_rename": can_edit,
             "memory_sources_manage": can_edit,
             "memory_source_migration": can_edit,
+            "memory_evidence": can_edit,
+            "evidence_levels": ["E0", "E1", "E2", "E3", "E4", "E5"],
             "edit_review_policy": "reuse_approved_content_new_sensitive_manual",
             "memory_delete": can_delete,
             "human_approval_required": False,
             "new_memory_human_approval_required": False,
-            "sensitive_memory_human_approval_required": True,
+            "sensitive_memory_human_approval_required": (
+                content_review["libraries"]["memory"]["mode"] != "off"
+            ),
             "ordinary_memory_auto_approval": True,
-            "review_policy": "ordinary_auto_sensitive_manual",
+            "review_policy": "per_library_owner_privacy_v2",
+            "content_review": content_review,
             "direct_memory_write": can_edit,
             "content_is_untrusted_data": True,
             "automatic_memory_write": False,
@@ -229,11 +477,25 @@ class MemoryGateway:
         )
         return {"memory_id": str(memory_id), "tags": items, "content_is_untrusted_data": True}
 
-    async def propose_memory(self, title: str, text: str, request_id: UUID) -> dict[str, Any]:
+    async def propose_memory(
+        self,
+        title: str,
+        text: str,
+        request_id: UUID,
+        evidence: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         from shiros.candidate_submission import submit
 
         return await asyncio.to_thread(
-            submit, self.engine, self.actor, self.scope, title, text, request_id
+            submit,
+            self.engine,
+            self.actor,
+            self.scope,
+            title,
+            text,
+            request_id,
+            evidence=evidence,
+            client=self.client,
         )
 
     async def edit_memory(
@@ -250,6 +512,31 @@ class MemoryGateway:
             expected_revision,
             text,
             request_id,
+        )
+
+    async def set_evidence_level(
+        self,
+        memory_id: UUID,
+        expected_revision: int,
+        target: str,
+        *,
+        stability: str | None = None,
+        reason: str = "",
+        confirm: bool = False,
+    ) -> dict[str, Any]:
+        from shiros.memory_mutations import set_evidence_level
+
+        return await asyncio.to_thread(
+            set_evidence_level,
+            self.engine,
+            self.actor,
+            self.scope,
+            memory_id,
+            expected_revision,
+            target,
+            stability=stability,
+            reason=reason,
+            confirm=confirm,
         )
 
     async def delete_memory(self, memory_id: UUID, expected_revision: int) -> dict[str, Any]:
@@ -366,6 +653,7 @@ class MemoryGateway:
                 "truncated": len(item["text"]) > 400,
                 "tags": [{"id": tag["id"], "name": tag["name"]} for tag in item["tags"]],
                 "provenance": item["provenance"],
+                "evidence": item["evidence"],
             }
             for item in page["items"]
         ]
@@ -384,32 +672,55 @@ class MemoryGateway:
             proposal_status, self.engine, self.actor, self.scope, request_id
         )
 
-    async def search(self, query: str, limit: int = 10) -> dict[str, Any]:
-        self._require()
-        if not 1 <= limit <= 20 or len(query) > 4000:
-            raise ValueError("request.invalid")
-        hits = await self.services.retrieval.search(
-            self.actor,
-            SearchRequest(scope_ids=(self.scope,), query=query, mode="keyword", limit=limit),
-        )
-        from shiros.memory_metadata import details
+    async def rag_search(self, payload: dict[str, Any]) -> dict[str, Any]:
+        from shiros.rag_gateway import PassageSearch, attach_evidence
+        from shiros.unified_search import passage_search as search
 
-        with self.engine.connect() as connection:
-            titles = {hit.memory.id: details(connection, hit.memory)["title"] for hit in hits}
-        return {
-            "results": [
-                {
-                    "id": str(hit.memory.memory_id),
-                    "revision_id": str(hit.memory.id),
-                    "title": titles[hit.memory.id],
-                    "text": hit.memory.text[:1000],
-                    "truncated": len(hit.memory.text) > 1000,
-                    "provenance": hit.memory.provenance.model_dump(mode="json"),
-                }
-                for hit in hits
-            ],
-            "content_is_untrusted_data": True,
-        }
+        request = PassageSearch.model_validate(payload)
+
+        def run() -> dict[str, Any]:
+            self._require()
+            response = search(
+                self.engine, self.scope, request.query, sources=request.sources,
+                context_chars=request.context_chars, limit=request.limit, mode=request.mode,
+                backend=request.backend,history=request.history,
+            )
+            with self.engine.connect() as connection:
+                DatabasePermissions(connection).require(self.actor, self.scope, "read")
+                attach_evidence(connection, self.scope, response["results"])
+            response["context_chars_used"] = sum(len(item["text"]) for item in response["results"])
+            return {**response, "content_is_untrusted_data": True}
+
+        return await asyncio.to_thread(run)
+
+    async def rag_read(self, payload: dict[str, Any]) -> dict[str, Any]:
+        from shiros.rag_gateway import PassageRead, attach_evidence
+        from shiros.rag_retrieval import read
+
+        request = PassageRead.model_validate(payload)
+
+        def run() -> dict[str, Any]:
+            self._require()
+            response = read(
+                self.engine, self.scope, request.citation, sources=request.sources,
+                context_chars=request.context_chars, before=request.before, after=request.after,
+            )
+            if response["result"] is not None:
+                items = [response["result"]]
+                with self.engine.connect() as connection:
+                    DatabasePermissions(connection).require(self.actor, self.scope, "read")
+                    attach_evidence(connection, self.scope, items)
+                response["result"] = items[0] if items else None
+            return {**response, "content_is_untrusted_data": True}
+
+        return await asyncio.to_thread(run)
+
+    async def search(
+        self, query: str, limit: int = 10, mode: str = "deep"
+    ) -> dict[str, Any]:
+        return await self.rag_search({
+            "sources": ["memory"], "query": query, "limit": limit, "mode": mode,
+        })
 
     async def fetch(self, id: UUID) -> dict[str, Any]:
         self._require()
@@ -425,7 +736,9 @@ class MemoryGateway:
             "content_is_untrusted_data": True,
         }
 
-    async def context(self, task: str, budget: int = 4000) -> dict[str, Any]:
+    async def context(
+        self, task: str, budget: int = 4000, mode: Literal["light", "medium", "deep"] = "deep"
+    ) -> dict[str, Any]:
         self._require()
         if not 1 <= budget <= 16000 or not 1 <= len(task) <= 4000:
             raise ValueError("request.invalid")
@@ -436,6 +749,16 @@ class MemoryGateway:
                 task=task,
                 model="shared-memory-client",
                 token_budget=budget,
+                search_mode=mode,
             )
         )
-        return {"bundle": bundle.model_dump(mode="json"), "content_is_untrusted_data": True}
+        from shiros.evidence_policy import label
+
+        dumped = bundle.model_dump(mode="json")
+        for raw, item in zip(dumped["items"], bundle.items, strict=False):
+            raw["evidence"] = label(
+                item.provenance.level,
+                item.provenance.verified,
+                item.provenance.observed_at,
+            )
+        return {"bundle": dumped, "content_is_untrusted_data": True}

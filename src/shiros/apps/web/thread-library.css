@@ -1,0 +1,64 @@
+#ai-sidebar-history .ai-rail-list { min-height:0; overflow-y:auto; scrollbar-width:thin; overscroll-behavior:contain; flex:1; }
+#ai-sidebar-history .ai-threads { overflow:visible; }
+#ai-sidebar-history h2 { margin-block:13px 6px; }
+#ai-sidebar-history .ai-tree-row { display:flex; align-items:center; gap:2px; min-width:0; border-radius:var(--rail-round); }
+#ai-sidebar-history .ai-tree-row:has([aria-current]) { background:var(--rail-line); }
+#ai-sidebar-history .ai-tree-name,#ai-sidebar-history .ai-tree-clear {
+  display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; min-width:0;
+  min-height:32px; padding:5px 3px; flex:1;
+}
+#ai-sidebar-history .ai-tree-root .ai-tree-name { font-weight:600; }
+#ai-sidebar-history .ai-tree-count { color:var(--rail-note); font-size:11px; font-variant-numeric:tabular-nums; }
+#ai-sidebar-history .ai-tree-tool { display:grid; place-items:center; width:27px; padding:3px; min-height:30px; flex:none; }
+#ai-sidebar-history .ai-tree-arrow { width:21px; }
+#ai-sidebar-history .ai-tree-arrow[aria-expanded=false] svg { transform:rotate(-90deg); }
+#ai-sidebar-history .ai-tree-empty { margin-left:19px; font-size:12px; color:var(--rail-note); }
+#ai-sidebar-history .ai-tree-clear { width:100%; padding-inline:9px; background:var(--rail-line); }
+#ai-sidebar-history .ai-thread small { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-size:11px; opacity:.82; }
+#ai-sidebar-history .ai-thread .ai-in-progress { display:inline-block; width:7px; height:7px; margin-right:7px; border-radius:50%; background:currentColor; }
+@media(prefers-reduced-motion:no-preference) {
+  #ai-sidebar-history .ai-tree-arrow svg { transition:transform .18s ease; }
+  #ai-sidebar-history .ai-in-progress { animation:ai-progress 1.35s alternate infinite ease-in-out; }
+  @keyframes ai-progress { from { opacity:.32; } }
+}
+.ai-sheet .ai-organize { display:grid; gap:16px; }
+.ai-sheet .ai-organize>label { display:grid; gap:6px; font-size:13px; }
+.ai-sheet .ai-organize fieldset { margin:0; border:1px solid var(--line); border-radius:10px; padding:12px; max-height:32dvh; overflow:auto; min-width:0; }
+.ai-sheet .ai-organize fieldset label { display:flex; flex-direction:row-reverse; justify-content:flex-end; align-items:center; gap:10px; min-height:32px; overflow-wrap:anywhere; }
+.ai-sheet .ai-organize input[type=checkbox] { width:16px; height:16px; flex:none; accent-color:var(--accent); }
+.ai-sheet .ai-organize-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.ai-sheet .ai-organize-actions .ai-primary { margin-left:auto; }
+.ai-sheet .ai-organize-actions button.ai-remove-link { color:var(--danger); }
+
+#ai-sidebar-history .ai-tree { display:grid; gap:3px; margin-top:2px }
+#ai-sidebar-history .ai-tree-row { padding:2px 3px; gap:5px; border-radius:8px; min-height:34px }
+#ai-sidebar-history .ai-tree-row:is(:hover,:focus-within) { background:color-mix(in srgb,currentColor 7%,transparent) }
+#ai-sidebar-history .ai-tree-row .ai-tree-name { font-size:13px; font-weight:500; padding-inline:0; background:transparent }
+#ai-sidebar-history .ai-tree-root .ai-tree-name { font-weight:600 }
+#ai-sidebar-history .ai-tree-count { min-width:20px; padding:1px 5px; text-align:center; border-radius:6px; background:color-mix(in srgb,currentColor 7%,transparent); line-height:17px }
+#ai-sidebar-history .ai-tree-tool { min-height:25px; width:24px; border-radius:6px; color:var(--rail-note) }
+#ai-sidebar-history .ai-tree-tool:not(.ai-tree-arrow):hover { background:var(--rail-line); color:var(--rail-copy) }
+#ai-sidebar-history .ai-tree-tool svg { width:15px; height:15px }
+#ai-sidebar-history .ai-tree-arrow { width:18px; background:none }
+#ai-sidebar-history .ai-history-title { display:flex; gap:6px; align-items:center; padding:10px 3px 4px; margin:8px 0 3px; border-top:1px solid var(--rail-line); color:var(--rail-note); font-size:11px }
+#ai-sidebar-history .ai-history-title h2 { margin:0 auto 0 6px; white-space:nowrap; font-weight:500 }
+#ai-sidebar-history .ai-thread-time { font-size:11px; font-weight:400; margin-top:3px; display:block; opacity:.74; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#ai-sidebar-history .ai-thread { margin-bottom:2px }
+.ai-sheet .ai-organize textarea { resize:vertical; min-height:68px; width:100%; background:var(--paper); color:var(--ink); border:1px solid var(--line); padding:9px; font:inherit; border-radius:8px }
+@media(prefers-reduced-motion:no-preference) {
+  #ai-sidebar-history .ai-tree-row { transition:background-color .15s ease }
+  #ai-sidebar-history .ai-tree-tool:not(.ai-tree-arrow):hover svg { transform:scale(1.12) }
+  #ai-sidebar-history .ai-tree-tool svg { transition:transform .16s ease }
+  #ai-sidebar-history .ai-syncing svg { animation:ai-sync 1.2s linear infinite }
+  @keyframes ai-sync { to { transform:rotate(360deg) } }
+}
+
+.ai-code-project { max-width:100%; padding:2px 6px; font-size:12px; color:var(--action-ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ai-code-project[hidden] { display:none }
+
+.ai-home-actions { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:4px }
+#ai-sidebar-history .ai-home-actions button:is(.ai-start,.ai-board-entry) { padding-inline:8px; width:auto; gap:7px; min-height:36px }
+#ai-sidebar-history .ai-home-actions #ai-board svg { width:17px;height:17px }
+#ai-workspace #ai-driver.ai-can-transfer:before { content:"交接"; color:var(--action-ink); font:500 12px/1.4 var(--ui-font,sans-serif); white-space:nowrap }
+#ai-workspace #ai-driver.ai-can-transfer { border:1px solid var(--line); border-radius:9px }
+@media(prefers-reduced-motion:no-preference){ #ai-workspace #ai-driver.ai-can-transfer { animation:ha-show .2s ease-out } }

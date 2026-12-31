@@ -1,0 +1,34 @@
+{
+  "repository": "https://github.com/anomalyco/opencode",
+  "tag": "v1.3.14",
+  "commit": "cc50b778eb1dfb909b667af0d08d26ba88e8e529",
+  "protocol": 1,
+  "files": {
+    "LICENSE": {
+      "path": "LICENSE",
+      "sha256": "625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b"
+    },
+    "src/effect/runner.ts": {
+      "path": "packages/opencode/src/effect/runner.ts",
+      "sha256": "02c5da21899d899763843097cd30fa3b8ac08c72a439ba05789ab69486e4c5c0"
+    },
+    "src/permission/evaluate.ts": {
+      "path": "packages/opencode/src/permission/evaluate.ts",
+      "sha256": "243d0281dd0191cd4cb925a95ded96921eea304cb0523bb328c6d86ea706bdb0"
+    },
+    "src/util/token.ts": {
+      "path": "packages/opencode/src/util/token.ts",
+      "sha256": "6754dc54833532266da6159e2f639c81df2bf4b6bd1336c6ffc514b191b383fc"
+    },
+    "src/util/wildcard.ts": {
+      "path": "packages/opencode/src/util/wildcard.ts",
+      "sha256": "b8db5181c4d1117cb02e5ab434a82f27605767db4bcd7d5ac058e64b73a25b4e"
+    },
+    "src/tool/tool.ts": {
+      "path": "packages/opencode/src/tool/tool.ts",
+      "sha256": "81920b8f057346495b7cd44486ce3527d86e2569f30ba59a1898c8881e784417",
+      "adaptation": "Replace global truncation storage with a bounded in-memory result."
+    }
+  },
+  "notice_sha256": "8e8c9673c49ca515f72ea91c845a681b58b39d7d0b6de5c0b65450076476346b"
+}

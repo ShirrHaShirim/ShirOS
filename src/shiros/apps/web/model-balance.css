@@ -1,0 +1,66 @@
+.model-balance {
+  --balance-ink:var(--api-muted,var(--muted));
+  --balance-alert:var(--danger);
+  min-width:0; padding:10px 14px; color:var(--balance-ink);
+  border:1px solid var(--line); border-radius:9px;
+  background:color-mix(in srgb,var(--soft) 52%,var(--paper));
+  font:400 12px/1.55 var(--ui-font,"Segoe UI","Microsoft YaHei",sans-serif);
+  font-variant-numeric:tabular-nums;
+}
+.api-list .model-balance {
+  margin:-6px 17px 13px; padding:7px 11px; border:0; border-radius:7px;
+}
+.api-list .model-balance + .api-row { border-top:1px solid var(--line) }
+.model-balance :is(.mb-row,.mb-details,.mb-pair) {
+  display:flex; flex-wrap:wrap; align-items:center; min-width:0; gap:3px 10px;
+}
+.model-balance .mb-label {
+  display:inline-flex; align-items:center; gap:6px; white-space:nowrap;
+}
+.model-balance .mb-label::before {
+  content:""; width:6px; height:6px; flex:none; border-radius:50%; background:var(--muted);
+}
+.model-balance[data-state=ok] .mb-label::before { background:#2d9d7a }
+.model-balance[data-state=low] { --balance-alert:color-mix(in srgb,#dc8800 69%,var(--ink)) }
+.model-balance:is([data-state=low],[data-state=unavailable],[data-state=error]) .mb-label::before {
+  background:var(--balance-alert);
+}
+.model-balance .mb-amount { color:var(--ink); font-weight:600; overflow-wrap:anywhere }
+.model-balance[data-state=idle] .mb-amount { font-weight:400; color:var(--balance-ink) }
+.model-balance[data-state=error] .mb-amount,
+.model-balance .mb-warning { color:var(--balance-alert); font-weight:550 }
+.model-balance .mb-time { margin-inline-start:auto; font-size:11px }
+.model-balance .mb-warning:empty,.model-balance .mb-details:empty,
+.model-balance .mb-details[hidden] { display:none }
+.model-balance .mb-details { gap:4px 20px; padding-inline-start:12px; font-size:11px }
+.model-balance .mb-pair b { font-weight:500 }
+.model-balance button.mb-refresh,.model-balance button.mb-toggle {
+  display:inline-flex; justify-content:center; align-items:center; gap:6px;
+  background:transparent; color:inherit; box-shadow:none; cursor:pointer;
+  font:inherit; border:none; border-radius:6px; padding:0; min-width:0; min-height:24px;
+}
+.model-balance button.mb-refresh { flex:none; padding:0 5px; margin-left:-5px }
+.model-balance button:is(.mb-refresh,.mb-toggle):hover:enabled { color:var(--action-ink,var(--accent)); background:var(--soft) }
+.model-balance button:is(.mb-refresh,.mb-toggle):disabled { cursor:default }
+.model-balance .mb-refresh svg,#ai-workspace .model-balance .mb-refresh svg { width:14px; height:14px }
+#ai-workspace .mb-compact {
+  padding:6px 5px 0; margin-top:6px; border:0; border-top:1px solid var(--line);
+  background:none; border-radius:0; font-size:11px;
+}
+.mb-compact .mb-row { gap:2px 8px }
+.mb-compact .mb-toggle { flex-wrap:wrap; text-align:left }
+.mb-compact .mb-toggle:enabled::after {
+  content:""; width:5px; height:5px; border:solid currentColor; border-width:0 1px 1px 0;
+  transform:translateY(-1px) rotate(45deg); margin:0 4px;
+}
+.mb-compact .mb-toggle[aria-expanded=true]::after { transform:translateY(1px) rotate(225deg) }
+@media(max-width:510px) {
+  .api-list .model-balance { margin-inline:9px }
+  .model-balance .mb-row { gap:2px 6px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .model-balance .mb-toggle::after,.model-balance .mb-refresh { transition:transform .18s,color .18s,background .18s }
+  .model-balance .mb-refresh:active { transform:scale(.88) }
+  .model-balance .mb-refresh:disabled svg { animation:mb-spin 1s linear infinite }
+  @keyframes mb-spin { to { transform:rotate(1turn) } }
+}

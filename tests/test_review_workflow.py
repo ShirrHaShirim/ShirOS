@@ -38,7 +38,7 @@ def test_stage_edit_approve_and_audit(db_engine: Engine, tmp_path: Path) -> None
     workflow, scope = setup(db_engine, tmp_path)
     with pytest.raises(PermissionError):
         workflow.require_backup_admin(scope)
-    (tmp_path / "synthetic.md").write_text("Synthetic health observation", encoding="utf-8")
+    (tmp_path / "synthetic.md").write_text("My health observation", encoding="utf-8")
     preview = workflow.preview(scope, "synthetic.md")
     assert count(db_engine, scope, "review_sources") == 0
     candidate = workflow.stage(scope, preview.id)
@@ -111,7 +111,7 @@ def test_approval_audit_failure_rolls_back(
     db_engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     workflow, scope = setup(db_engine, tmp_path)
-    (tmp_path / "note.txt").write_text("Atomic synthetic health approval", encoding="utf-8")
+    (tmp_path / "note.txt").write_text("My health approval", encoding="utf-8")
     candidate = workflow.stage(scope, workflow.preview(scope, "note.txt").id)
 
     def fail(*args: object) -> None:

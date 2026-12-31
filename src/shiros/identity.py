@@ -7,6 +7,7 @@ import os
 import subprocess
 from collections.abc import Callable
 from enum import StrEnum
+from functools import lru_cache
 from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, Engine, text
@@ -39,6 +40,10 @@ RIGHTS = {
             "tag_manage",
             "music_write",
             "art_write",
+            "file_write",
+            "finance_write",
+            "kb_write",
+            "lean_verify",
         }
     ),
     Role.REVIEWER: frozenset({"read", "review", "approve", "write"}),
@@ -49,7 +54,9 @@ RIGHTS = {
 }
 
 
+@lru_cache(maxsize=1)
 def os_principal() -> str:
+    """The process token's SID, resolved once; a running process cannot change it."""
     if os.name == "nt":
         # whoami reads the process token, unlike spoofable USERNAME environment variables.
         buffer = ctypes.create_unicode_buffer(32768)
@@ -83,7 +90,14 @@ class DatabasePermissions:
             return False
         if action in RIGHTS[Role(role)]:
             return True
-        if action not in {"music_write", "art_write"}:
+        if action not in {
+            "music_write",
+            "art_write",
+            "file_write",
+            "finance_write",
+            "kb_write",
+            "lean_verify",
+        }:
             return False
         return bool(
             self.connection.scalar(

@@ -136,6 +136,7 @@ def save_node(
     revision: int | None = None,
     derived_only: bool = False,
     music_class: str = "",
+    concept: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     name = _name(name)
     from shiros.domains.music_classes import CLASSES
@@ -168,6 +169,18 @@ def save_node(
         raise ValueError("music.revision_conflict")
     if old and old["deleted"]:
         raise ValueError("music.taxonomy_not_found")
+    if concept is not None and namespace != "genre":
+        raise ValueError("music.taxonomy_concept_genre_only")
+    for target in (concept or {}).get("browse_genre_ids", []):
+        if str(target) == str(identifier):
+            raise ValueError("music.taxonomy_browse_self")
+        if get_node(c, scope, UUID(str(target)))["namespace"] != "genre":
+            raise ValueError("music.taxonomy_namespace")
+    if concept and concept.get("kind") == "group" and c.scalar(
+        text("SELECT 1 FROM music_taxonomy_links WHERE node_id=:id AND scope_id=:s LIMIT 1"),
+        {"id": identifier, "s": scope},
+    ):
+        raise ValueError("music.taxonomy_group_has_assignments")
     # A manual class name may be unlocked, which is how 合唱团 turns from a derived
     # 团体编制 part into the group class the owner assigns. Every other name stays
     # credit-derived.
@@ -203,9 +216,11 @@ def save_node(
     c.execute(
         text(
             "INSERT INTO music_taxonomy(id,scope_id,namespace,name,parent_id,created_by,"
-            "derived_only,music_class) VALUES (:id,:s,:ns,:n,:p,:a,:derived,:class) "
+            "derived_only,music_class,concept) VALUES "
+            "(:id,:s,:ns,:n,:p,:a,:derived,:class,COALESCE(CAST(:concept AS jsonb),'{}'::jsonb)) "
             "ON CONFLICT(id) DO UPDATE SET "
             "name=:n,parent_id=:p,derived_only=:derived,"
+            "concept=COALESCE(CAST(:concept AS jsonb),music_taxonomy.concept),"
             "revision=music_taxonomy.revision+1"
         ),
         {
@@ -217,6 +232,7 @@ def save_node(
             "a": actor,
             "derived": derived_only,
             "class": music_class,
+            "concept": json.dumps(concept, ensure_ascii=False) if concept is not None else None,
         },
     )
     node = get_node(c, scope, identifier)
@@ -489,6 +505,8 @@ def assign(c: Connection, scope: UUID, identifier: UUID, namespace: str, ids: li
             raise ValueError("music.taxonomy_namespace")
         if node["derived_only"]:
             raise ValueError("music.identity_from_relations")
+        if node.get("concept", {}).get("kind") == "group":
+            raise ValueError("music.taxonomy_group_not_assignable")
     c.execute(
         text("DELETE FROM music_taxonomy_links WHERE object_id=:id AND namespace=:ns"),
         {"id": identifier, "ns": namespace},

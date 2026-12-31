@@ -23,17 +23,25 @@ def running(port: int) -> bool:
         return False
 
 
-def main() -> None:
-    os.chdir(ROOT)
-    subprocess.run([sys.executable, "scripts/local_db.py", "start"], check=True)
-    subprocess.run([sys.executable, "-m", "shiros.cli", "migrate"], check=True)
+def open_live_session(*, shirlean: bool) -> bool:
     try:
         state = json.loads((SESSION_ROOT / "session.json").read_text(encoding="utf-8"))
         if running(int(state["port"])):
-            open_session()
-            return
+            open_session(shirlean=shirlean)
+            return True
     except (OSError, ValueError, KeyError):
         pass
+    return False
+
+
+def main(*, shirlean: bool = False) -> None:
+    os.chdir(ROOT)
+    if shirlean and open_live_session(shirlean=True):
+        return
+    subprocess.run([sys.executable, "scripts/local_db.py", "start"], check=True)
+    subprocess.run([sys.executable, "-m", "shiros.cli", "migrate"], check=True)
+    if open_live_session(shirlean=shirlean):
+        return
     port = 8001
     for candidate in range(8001, 8011):
         with socket.socket() as probe:
@@ -60,7 +68,7 @@ def main() -> None:
         if process.poll() is not None:
             raise RuntimeError("Workbench did not start")
         if running(port):
-            open_session()
+            open_session(shirlean=shirlean)
             return
         time.sleep(0.25)
     raise RuntimeError("Workbench startup timed out")
@@ -68,7 +76,7 @@ def main() -> None:
 
 if __name__ == "__main__":
     try:
-        main()
+        main(shirlean=sys.argv[1:] == ["--shirlean"])
     except Exception:
         print("ShirOS could not start. Check local database and port availability.")
         raise SystemExit(1) from None

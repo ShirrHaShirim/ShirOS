@@ -284,3 +284,64 @@ def test_pagination_filters_and_duplicate_original_rejected(
     with pytest.raises(PermissionError):
         change(s, w, "review", rating=7, comment="password=synthetic-secret-value")
     assert s.run("detail", ArtRequest(id=w["id"]))["item"]["review_history"] == []
+
+
+@pytest.mark.integration
+def test_work_delete_is_revision_checked_and_keeps_history(
+    db_engine: Engine, tmp_path: Path
+) -> None:
+    s = service(db_engine, tmp_path)
+    w = create(s)
+    with pytest.raises(ValueError, match="revision_conflict"):
+        s.run("delete", ArtRequest(id=w["id"], revision=w["revision"] + 1))
+    result = s.run("delete", ArtRequest(id=w["id"], revision=w["revision"]))
+    assert result["deleted"] is True and result["revision"] == w["revision"] + 1
+    assert result["capabilities"]["delete_works"] is True
+    assert s.run("list", ArtRequest())["total"] == 0
+    with pytest.raises(ValueError, match="work_not_found"):
+        s.run("detail", ArtRequest(id=w["id"]))
+    with db_engine.connect() as c:
+        assert c.scalar(
+            text("SELECT archived FROM art_work_records WHERE id=:id"), {"id": w["id"]}
+        ) is True
+        last = (
+            c.execute(
+                text(
+                    "SELECT action,payload FROM art_history WHERE entity_id=:id "
+                    "ORDER BY sequence DESC LIMIT 1"
+                ),
+                {"id": w["id"]},
+            )
+            .mappings()
+            .one()
+        )
+    assert last["action"] == "delete"
+    assert last["payload"]["title"] == "Synthetic literary work"
+
+
+@pytest.mark.integration
+def test_native_person_profile_is_editable_literature_data(
+    db_engine: Engine, tmp_path: Path
+) -> None:
+    s = service(db_engine, tmp_path)
+    p = person(s, "Old name")
+    assert s.people("detail", ArtRequest(id=p["id"]))["capabilities"]["editing"] is True
+    edited = s.people(
+        "save",
+        ArtRequest(
+            id=p["id"],
+            revision=p["revision"],
+            title="New name",
+            kind="person",
+            description="About the writer",
+            country="Ireland",
+            aliases=["Synthetic alias"],
+            languages=["en"],
+            born_on="1882",
+        ),
+    )["item"]
+    assert edited["title"] == "New name" and edited["country"] == "Ireland"
+    assert edited["languages"] == ["en"] and edited["born_on"] == "1882"
+    assert edited["description"] == "About the writer"
+    fresh = s.people("detail", ArtRequest(id=p["id"]))["item"]
+    assert fresh["title"] == "New name" and fresh["aliases"] == ["Synthetic alias"]

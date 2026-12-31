@@ -1,0 +1,158 @@
+/* A native table inspector. Scope every rule to its work surface. */
+.st-model {
+  --st-paper:var(--paper,#fff);
+  --st-ink:var(--ink,#202721);
+  --st-accent:var(--accent,#106551);
+  --st-muted:color-mix(in srgb,var(--st-ink) 71%,var(--st-paper));
+  --st-rule:color-mix(in srgb,var(--st-ink) 16%,var(--st-paper));
+  --st-hard:color-mix(in srgb,var(--st-ink) 28%,var(--st-paper));
+  --st-tint:color-mix(in srgb,var(--st-accent) 7%,var(--st-paper));
+  --st-soft:color-mix(in srgb,var(--st-ink) 3%,var(--st-paper));
+  --st-code:ui-monospace,"Cascadia Code",Consolas,monospace;
+  box-sizing:border-box;
+  flex:1; min-height:0; min-width:0; width:100%;
+  display:grid; grid-template-columns:minmax(300px,35%) minmax(0,1fr);
+  color:var(--st-ink); background:var(--st-paper); font:inherit; font-size:14px; line-height:1.55;
+  overflow:hidden; overscroll-behavior:contain; text-align:left;
+}
+.st-model *, .st-model *::before, .st-model *::after {box-sizing:border-box}
+.st-model[hidden],.st-model [hidden],.sl-studio .sl-math-dialog .sl-math-body[hidden] {display:none!important}
+.st-model .st-side,.st-model .st-work {
+  display:flex; flex-direction:column; gap:16px; min-width:0; min-height:0; padding:22px 25px;
+  overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--st-hard) transparent;
+}
+.st-model .st-side {background:var(--st-soft);border-right:1px solid var(--st-rule)}
+.st-model :is(.st-example,.st-examples,.st-links,.st-controls,.st-choices,.st-top,.st-units,.st-nav) {
+  display:flex; align-items:center; gap:8px; min-width:0; flex-wrap:wrap;
+}
+.st-model .st-side-foot,.st-model .st-data,.st-model .st-result,.st-model .st-facts,.st-model .st-field {
+  display:flex; flex-direction:column; gap:14px; min-width:0;
+}
+.st-model .st-side-foot {padding-top:12px; border-top:1px solid var(--st-rule)}
+.st-model label.st-field {gap:6px; margin:0; flex:0 1 auto; width:auto; font:inherit}
+.st-model :is(.st-label,.st-note,.st-key,.st-chip) {
+  display:block; margin:0; padding:0; color:var(--st-muted); font-family:inherit; font-size:13px; line-height:1.65;
+}
+.st-model .st-label {font-weight:600;color:var(--st-ink)}
+.st-model :is(button[class],select,input,textarea) {
+  display:block; border:1px solid var(--st-hard); background-color:var(--st-paper); color:var(--st-ink);
+  padding:7px 11px; min-height:34px; width:auto; min-width:0; margin:0; height:auto; border-radius:6px;
+  font:inherit; font-size:13px; font-weight:500; line-height:1.4; box-shadow:none; text-transform:none; letter-spacing:0;
+}
+.st-model button, .st-model summary,.st-model select {cursor:pointer}
+.st-model :is(button,input,select,textarea,summary,.st-gridbox):focus-visible {
+  outline:2px solid var(--st-accent); outline-offset:2px; z-index:2;
+}
+.st-model button:hover,.st-model .st-sample[aria-pressed=true] {
+  border-color:var(--st-accent); color:var(--st-accent); background:var(--st-tint);
+}
+.st-model button.st-go {background:var(--st-accent);color:var(--st-paper);border-color:var(--st-accent);font-weight:650}
+.st-model button.st-go:hover {filter:brightness(1.10)}
+.st-model textarea.st-matrix {
+  width:100%; height:164px; min-height:105px; max-height:40vh; resize:vertical; padding:13px 15px;
+  line-height:1.65; white-space:pre; font:15px/1.65 var(--st-code); word-spacing:.54em; tab-size:3;
+  background:var(--st-paper); direction:ltr; font-variant-numeric:tabular-nums;
+}
+.st-model .st-matrix:focus {outline-offset:0}
+.st-model .st-controls {justify-content:space-between; align-items:flex-end}
+.st-model :is(input.st-origin,select.st-operand) {width:76px; text-align:left; font-family:var(--st-code); font-size:15px}
+.st-model .st-controls button {min-height:37px}
+.st-model :is(.st-choices,.st-units) {flex-wrap:nowrap}
+.st-model .st-top {justify-content:space-between; align-items:flex-end}
+.st-model .st-choices label {flex-direction:row;align-items:center}
+.st-model .st-choices select {width:58px;padding-right:12px}
+.st-model .st-units {gap:16px; padding-bottom:4px}
+.st-model .st-chip {white-space:nowrap}
+.st-model .st-state {
+  display:block; min-height:1.5em; margin:0; padding:0; color:var(--st-muted);
+  font-size:14px; line-height:1.5; font-weight:600;
+}
+.st-model .st-state[data-state=ok] {color:color-mix(in srgb,var(--st-accent) 78%,var(--st-ink))}
+.st-model .st-state[data-state=error] {color:color-mix(in srgb,#c54932 89%,var(--st-ink))}
+.st-model .st-statement {border-left:3px solid #b85638; padding:8px 14px; background:var(--st-soft); overflow-wrap:anywhere}
+.st-model .st-values {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border-block:1px solid var(--st-rule); padding:13px 0}
+.st-model .st-item {text-align:center; padding:0 3px; display:flex;flex-direction:column; gap:3px}
+.st-model .st-item+.st-item {border-left:1px solid var(--st-rule)}
+.st-model .st-key {font:13px/1.45 var(--st-code);white-space:nowrap}
+.st-model .st-val {font:600 27px/1.2 var(--st-code);color:var(--st-ink)}
+.st-model .st-item:nth-child(3) .st-val {color:var(--st-accent)}
+.st-model .st-nav {gap:clamp(10px,2vw,25px);border-bottom:1px solid var(--st-rule);margin-bottom:10px;flex-wrap:nowrap}
+.st-model .st-nav button.st-tab {
+  position:relative; padding-inline:0; border:0; border-radius:0; font:inherit; font-size:14px; line-height:1.35;
+  font-weight:500; color:var(--st-muted); white-space:nowrap; background:transparent;
+}
+.st-model .st-nav .st-tab[aria-pressed=true] {color:var(--st-accent); font-weight:700}
+.st-model .st-nav .st-tab[aria-pressed=true]::after {
+  content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:currentColor
+}
+.st-model .st-display {min-width:0}
+.st-model .st-gridbox {
+  position:relative; border-radius:6px; border:1px solid var(--st-rule); max-height:min(37vh,330px); width:100%;
+  min-height:60px; overflow:auto; scrollbar-width:thin; outline-offset:-2px;
+}
+.st-model table.st-grid {
+  border-collapse:separate; border-spacing:0; border:0; width:100%; table-layout:auto;
+  font:14px/1.2 var(--st-code); margin:0; background:var(--st-paper);color:var(--st-ink)
+}
+.st-model .st-grid :is(td,th) {
+  box-sizing:border-box; background:var(--st-paper); border:0; border-right:1px solid var(--st-rule); border-bottom:1px solid var(--st-rule);
+  text-align:center; margin:0; padding:0; font:inherit; color:inherit; min-width:33px; height:32px;
+}
+.st-model .st-grid tr :last-child {border-right:0}
+.st-model .st-grid tbody tr:last-child :is(td,th) {border-bottom:0}
+.st-model .st-grid th {position:sticky; left:0; background:var(--st-soft); color:var(--st-muted); z-index:1; font-weight:600}
+.st-model .st-grid thead th {top:0;left:auto;z-index:2}
+.st-model .st-grid thead .st-op {left:0;z-index:3;color:var(--st-accent)}
+.st-model .st-grid button.st-cell {
+  display:block; width:100%; height:100%; padding:5px; border:0; background:transparent; border-radius:0;
+  color:inherit; font:inherit; min-width:32px; min-height:32px; outline-offset:-3px;
+}
+.st-model .st-grid th[data-picked], .st-model .st-grid .st-cell:hover {background:var(--st-tint);color:var(--st-accent)}
+.st-model .st-grid td[data-picked] button {background:var(--st-accent); color:var(--st-paper); font-weight:750}
+.st-model .st-grid td[data-picked] button:focus-visible {outline-color:var(--st-paper)}
+.st-model :is(.st-hints,.st-steps) summary {color:var(--st-accent);font-weight:600;font-size:13px}
+.st-model .st-hints[open] > *+* {margin-top:8px}
+.st-model .st-facts {gap:8px}
+.st-model .st-facts .st-eq, .st-model .st-hints .st-eq,.st-model .st-steps .st-trace {
+  font:13px/1.6 var(--st-code); white-space:pre-wrap; overflow-wrap:anywhere; margin:0; padding:0;
+  color:var(--st-ink); display:block; background:none; border:0;
+}
+.st-model .st-steps .st-trace {margin-top:10px; padding:9px 14px; background:var(--st-soft); border-radius:5px}
+.st-model .st-facts .st-eq:first-child {color:var(--st-accent); font-size:15px}
+.st-model .st-links {gap:6px}
+.st-model .st-links button {padding-inline:9px}
+@media(max-width:880px) {
+  .st-model .st-side,.st-model .st-work {padding:17px;gap:12px}
+  .st-model {grid-template-columns:minmax(255px,36%) minmax(0,1fr)}
+  .st-model .st-units {gap:12px;padding-bottom:0}
+  .st-model .st-side .st-links button {font-size:12px;padding:6px 7px}
+}
+@media(max-width:700px) {
+  .st-model {display:block; overflow:auto}
+  .st-model .st-side,.st-model .st-work {overflow:visible;padding:15px 17px}
+  .st-model .st-work {padding-bottom:max(26px,env(safe-area-inset-bottom))}
+  .st-model .st-side {border-right:none;border-bottom:1px solid var(--st-rule)}
+  .st-model .st-side .st-matrix, .st-model :is(input.st-origin,select.st-operand) {font-size:16px}
+  .st-model .st-controls {align-items:center}
+  .st-model .st-controls .st-field {flex-direction:row;align-items:center}
+  .st-model .st-side-foot {padding-top:10px;gap:10px}
+  .st-model .st-side .st-data {gap:9px}
+  .st-model .st-side .st-matrix {height:145px;line-height:1.45}
+  .st-model button[class] {min-height:36px}
+  .st-model .st-grid :is(td,th) {height:35px}
+}
+@media(max-width:395px) {
+  .st-model .st-side,.st-model .st-work {padding-inline:12px}
+  .st-model .st-item .st-key {font-size:11px;letter-spacing:-.03em}
+  .st-model .st-item .st-val {font-size:23px}
+  .st-model .st-nav {justify-content:space-between;gap:6px}
+  .st-model .st-nav button.st-tab {font-size:13px}
+  .st-model .st-grid :is(td,th) {min-width:30px}
+  .st-model .st-choices label {flex:1}
+  .st-model .st-choices .st-label {white-space:nowrap}
+  .st-model .st-top {gap:4px}
+  .sl-studio .sl-math-dialog[data-tool] .sl-math-title {font-size:15px}
+}
+@media(forced-colors:active){
+  .st-model .st-grid td[data-picked] button, .st-model button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}
+}

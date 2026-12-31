@@ -50,6 +50,10 @@ def _sanitize_standard(value: str) -> tuple[str, Sensitivity]:
 
 
 def _sanitize_value(policy: PrivacyPolicy, value: str) -> tuple[str, Sensitivity]:
+    from shiros.content_reviewer import prepare_content, preserves_approved
+
+    if preserves_approved():
+        return prepare_content(value)
     original = policy.evaluate(PrivacyInput(text=value, reviewed=True))
     clean = normalized(value).replace("\r\n", "\n").strip()
     decision = policy.evaluate(PrivacyInput(text=clean, reviewed=True))
@@ -92,6 +96,10 @@ class MemoryService:
 
     @text_processing
     def sanitize(self, value: str) -> tuple[str, Sensitivity]:
+        from shiros.content_reviewer import prepare_content, preserves_approved
+
+        if preserves_approved():
+            return prepare_content(value)
         if type(self.privacy) is not RuleBasedPrivacyPolicy:
             return self._sanitize(value)
         return remember(("sanitize", value), lambda: self._sanitize(value))
@@ -133,7 +141,7 @@ class MemoryService:
         with transaction as active_connection:
             assert active_connection is not None
             connection = active_connection
-            lock_writes(connection)
+            lock_writes(connection, safe.scope_id)
             receipt = (
                 connection.execute(
                     text(
@@ -277,6 +285,7 @@ class MemoryService:
                 privacy=metadata,
                 domain=safe.domain,
                 text=safe.text,
+                stability=previous.stability if previous else safe.stability,
             )
             await repository.save(memory)
             await self.persist_embedding(connection, memory)
@@ -364,7 +373,7 @@ class MemoryService:
             }
         )
         with self.engine.begin() as connection:
-            lock_writes(connection)
+            lock_writes(connection, safe.scope_id)
             receipt = (
                 connection.execute(
                     text(

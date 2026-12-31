@@ -1,4 +1,4 @@
-"""Controlled Person -> Group/Organization reclassification."""
+"""Controlled artist-kind corrections preserve identity and existing information."""
 
 from pathlib import Path
 from typing import Any
@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine, text
 from test_music import run, service
+from test_music_image_framing import image_data
 
 
 def person(s: Any, title: str, **fields: Any) -> dict[str, Any]:
@@ -33,6 +34,30 @@ def reclassify(
         confirm=confirm,
         reason=reason,
     )
+
+
+@pytest.mark.integration
+async def test_native_gateway_exposes_controlled_reclassification(
+    db_engine: Engine, tmp_path: Path
+) -> None:
+    from shiros.memory_gateway import MemoryGateway
+
+    s = service(db_engine, tmp_path)
+    item = group(s, "Synthetic misclassified solo artist")
+    gateway = MemoryGateway(db_engine, s.actor, s.scope, "synthetic-test")
+    result = await gateway.music_mutate(
+        "reclassify",
+        {
+            "id": str(item["id"]),
+            "revision": item["revision"],
+            "kind": "person",
+            "reason": "Synthetic verified solo artist identity",
+            "confirm": True,
+        },
+    )
+    assert result["item"]["id"] == item["id"]
+    assert result["item"]["kind"] == "person"
+    assert result["item"]["revision"] == item["revision"] + 1
 
 
 @pytest.mark.integration
@@ -137,3 +162,79 @@ def test_reclassify_person_to_organization(db_engine: Engine, tmp_path: Path) ->
     result = reclassify(s, broadcaster, kind="organization")
     assert result["item"]["kind"] == "organization"
     assert result["after"]["kind"] == "organization"
+
+
+@pytest.mark.integration
+def test_reclassify_group_to_person_retains_image_profile_and_credits(
+    db_engine: Engine, tmp_path: Path
+) -> None:
+    s = service(db_engine, tmp_path)
+    artist = group(
+        s, "Synthetic individual wrongly classified as group",
+        aliases=["Synthetic credited name"], country="US",
+        source_notes="Explicit individual artist credit",
+        personal_notes="Private fixture note",
+    )
+    artist = run(
+        s, "image-upload", id=artist["id"], revision=artist["revision"],
+        filename="synthetic.png", image_data=image_data("red"),
+        image_source_url="https://example.test/portrait", image_credit="Synthetic image",
+    )["item"]
+    original_pixels = run(s, "image-read", id=artist["image_id"])["data"]
+    work = run(s, "save", object={
+        "kind": "work", "title": "Synthetic individual composition", "music_classes": ["pop"],
+        "relations": [{"object_id": artist["id"], "role": "composer"}],
+    })["item"]
+    recording = run(s, "save", object={
+        "kind": "recording", "title": "Synthetic performance",
+        "relations": [{"object_id": work["id"], "role": "work"},
+                      {"object_id": artist["id"], "role": "performer"}],
+    })["item"]
+    result = reclassify(s, artist, kind="person")["item"]
+    assert result["id"] == artist["id"]
+    assert result["kind"] == "person" and result["revision"] == artist["revision"] + 1
+    for field in ("aliases", "country", "source_notes", "personal_notes", "image_id",
+                  "image_info", "image_attributions"):
+        assert result[field] == artist[field]
+    assert run(s, "image-read", id=artist["image_id"])["data"] == original_pixels
+    assert not result.get("born_on") and not result.get("died_on")
+    assert any(r["object_id"] == artist["id"] and r["role"] == "composer"
+               for r in run(s, "detail", id=work["id"])["item"]["relations"])
+    assert any(r["object_id"] == artist["id"] and r["role"] == "performer"
+               for r in run(s, "detail", id=recording["id"])["item"]["relations"])
+    assert "团体" not in {x["name"] for x in result["identities"]}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("conflict", ["incoming_ensemble", "outgoing_member"])
+def test_group_to_person_rejects_incompatible_relations(
+    db_engine: Engine, tmp_path: Path, conflict: str
+) -> None:
+    s = service(db_engine, tmp_path)
+    artist = group(s, "Synthetic incompatible group")
+    if conflict == "incoming_ensemble":
+        run(s, "save", object={"kind": "recording", "title": "Synthetic ensemble performance",
+                               "relations": [{"object_id": artist["id"], "role": "ensemble"}]})
+    else:
+        member = person(s, "Synthetic retained member")
+        artist = run(s, "save", id=artist["id"], revision=artist["revision"], object={
+            "kind": "group", "title": artist["title"],
+            "relations": [{"object_id": member["id"], "role": "member"}],
+        })["item"]
+    with pytest.raises(ValueError, match="music.reclassify_relation_conflict"):
+        reclassify(s, artist, kind="person")
+    unchanged = run(s, "detail", id=artist["id"])["item"]
+    assert unchanged["kind"] == "group" and unchanged["revision"] == artist["revision"]
+
+
+@pytest.mark.integration
+def test_group_to_person_does_not_infer_birth_from_formation(
+    db_engine: Engine, tmp_path: Path
+) -> None:
+    s = service(db_engine, tmp_path)
+    artist = group(s, "Synthetic dated group", founded_on="2001")
+    with pytest.raises(ValueError, match="music.reclassify_profile_conflict"):
+        reclassify(s, artist, kind="person")
+    unchanged = run(s, "detail", id=artist["id"])["item"]
+    assert unchanged["kind"] == "group" and unchanged["founded_on"] == "2001"
+    assert not unchanged.get("born_on")

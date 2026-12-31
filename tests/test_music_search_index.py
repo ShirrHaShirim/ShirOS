@@ -134,14 +134,14 @@ def test_graph_edits_invalidate_but_names_are_always_live(db_engine: Engine, tmp
             {"id": data["work_album"]},
         )
     with db_engine.connect() as c:
-        assert data["work_album"] not in music_search._graph(c, s.scope).kinds
+        assert not music_search._graph(c, s.scope).contains(data["work_album"])
     with db_engine.begin() as c:
         c.execute(
             text("UPDATE music_object_records SET archived=false WHERE id=:id"),
             {"id": data["work_album"]},
         )
     with db_engine.connect() as c:
-        assert data["work_album"] in music_search._graph(c, s.scope).kinds
+        assert music_search._graph(c, s.scope).contains(data["work_album"])
 
 
 @pytest.mark.integration

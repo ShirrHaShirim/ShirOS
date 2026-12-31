@@ -1,0 +1,523 @@
+/* Personal shelves. Use the selected palette for paper, type and actions.
+   The hand-drawn cloth covers keep their printed pigment across themes. */
+:is(#personal-view, #finance-view, #library-view.personal-archive-view, #personal-navigation, .finance-dialog) {
+  --book-blue: #2746ad;
+  --book-red: #b45136;
+  --book-green: #538465;
+  --book-yellow: #dba53e;
+  --folio-rule: color-mix(in srgb, var(--ink) 18%, var(--paper));
+  --folio-type: "Times New Roman", "Noto Serif SC", "Songti SC", "SimSun", serif;
+}
+html[data-color-mode="dark"] :is(#personal-view, #finance-view, #library-view.personal-archive-view, #personal-navigation, .finance-dialog) {
+  --book-blue: #96b1ff;
+  --book-red: #ec9a7b;
+  --book-green: #89c4a3;
+  --book-yellow: #f3c471;
+}
+
+/* Section index and archive filters remain readable without a clipped last tab. */
+#personal-navigation:not(.hidden) {
+  gap: 4px;
+  padding: 0 0 8px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  overflow: visible;
+}
+#personal-navigation button {
+  font-size: 13px;
+  min-block-size: 34px;
+  padding: 6px 13px !important;
+  border-radius: 5px !important;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#personal-navigation button[aria-current="page"] {
+  color: var(--accent);
+  background: var(--accent-soft) !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent) !important;
+}
+#personal-navigation button:hover { background: var(--soft) !important; }
+#personal-navigation #private-space-open {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+#personal-navigation #private-space-open::before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  background: currentColor;
+  mask: url("/assets/folio-private-lock.svg") center / contain no-repeat;
+}
+#library-view.personal-archive-view > .toolbar,
+#library-view.personal-archive-view .people-filters:not([hidden]) {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+#library-view.personal-archive-view .people-filters button {
+  min-block-size: 32px;
+  padding: 5px 10px;
+  font-size: 12px;
+  border-radius: 5px;
+}
+#library-view.personal-archive-view .people-filters button[aria-pressed="true"] {
+  font-weight: 650;
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+#library-view.personal-archive-view .library-layout { border-radius: 9px; }
+#library-view.personal-archive-view .list-item { position: relative; }
+#library-view.personal-archive-view .list-item:is(.selected, [aria-current="true"]) {
+  box-shadow: inset 3px 0 var(--accent);
+}
+#library-view.personal-archive-view .list-item:hover .item-title { color: var(--accent); }
+@media (max-width: 755px) {
+  #personal-navigation:not(.hidden) {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
+    margin-bottom: 10px;
+  }
+  #personal-navigation #private-space-open { grid-column: span 2; margin: 0; }
+  #personal-navigation button { padding: 6px 2px !important; font-size: 12px; }
+  #library-view.personal-archive-view .people-filters button { padding: 4px 6px; }
+}
+@media (max-width: 850px) {
+  /* A fractional border on this scrolling frame blurs text at 150% display scale. */
+  #library-view.personal-archive-view .library-layout {
+    border: 0;
+    outline: 1px solid var(--line);
+    outline-offset: -1px;
+  }
+  #library-view.personal-archive-view #library-detail { border: 0; border-radius: 0; }
+  /* In a single-pane reader the relationship/report filters belong to the list. */
+  #library-view.personal-archive-view:has(#library-detail[data-memory-id]) .people-filters { display: none; }
+}
+
+/* Diary frontispiece. Artwork is isolated from dynamic/localized date text. */
+#personal-view .personal-home-sheet { --ai-diary-color: var(--book-red); }
+#personal-view .journal-cover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, #866f46 33%, transparent);
+  border-radius: 10px;
+  padding: clamp(20px, 2.8cqi, 35px) 0 clamp(20px, 2.8cqi, 35px) clamp(20px, 4cqi, 54px);
+  min-height: clamp(190px, 19cqi, 235px);
+  color: #19294b;
+  background:
+    repeating-linear-gradient(0deg, #78603605 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, #fffbee38 0 1px, transparent 1px 4px), #f4ebd5;
+}
+#personal-view .journal-cover::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 12px;
+  background: linear-gradient(90deg, #82421225, transparent 60%, #fff8df88 80%, #836e5133 90%, transparent);
+  pointer-events: none;
+}
+#personal-view .journal-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0 1% 0 38%;
+  z-index: -1;
+  background: url("/assets/folio-journal.svg") right center / contain no-repeat;
+  pointer-events: none;
+}
+#personal-view .journal-cover > * { max-inline-size: 44%; }
+#personal-view #personal-home-title {
+  color: inherit;
+  font-size: 13px;
+  letter-spacing: .14em;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#personal-view #personal-home-title::before {
+  content: "";
+  width: 22px;
+  height: 11px;
+  background: linear-gradient(90deg, #2540a4 0 22%, transparent 22% 28%, #bb4e32 28% 62%, transparent 62% 69%, #558168 69%);
+}
+#personal-today strong {
+  font: 600 clamp(29px, 4.5cqi, 56px)/1.18 var(--folio-type) !important;
+  font-variant-numeric: lining-nums;
+  letter-spacing: -.025em;
+}
+#personal-today span { font-size: 14px; }
+#personal-view #personal-write-diary {
+  color: #fff;
+  background: #233d9e;
+  border-radius: 6px;
+  padding: 8px 16px;
+  min-height: 38px;
+}
+#personal-view #personal-write-diary:hover { background: #162b7b; }
+#personal-view #personal-write-diary:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+html[data-color-mode="dark"] #personal-view .journal-cover {
+  color: #f3e9d7;
+  border-color: var(--folio-rule);
+  background: repeating-linear-gradient(0deg, #ffffff04 0 1px, transparent 1px 3px), #1c2841;
+}
+html[data-color-mode="dark"] #personal-view .journal-cover::after { filter: brightness(1.28) saturate(.85); }
+html[data-color-mode="dark"] #personal-view #personal-home-title::before { filter: brightness(1.6); }
+html[data-color-mode="dark"] #personal-view #personal-write-diary { background: #eee3c7; color: #12295d; }
+html[data-color-mode="dark"] #personal-view #personal-write-diary:hover { background: #fffae9; }
+
+#personal-view .journal-layout {
+  margin-top: clamp(17px, 2.2cqi, 28px);
+  gap: clamp(20px, 3.1cqi, 42px);
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 31%, 358px);
+}
+#personal-view :is(.journal-section-bar, .personal-month-bar) h2 { font-size: 17px; letter-spacing: .02em; }
+#personal-view .journal-filters { background: var(--soft); border-radius: 7px; }
+#personal-view .journal-filters button { min-height: 31px; border-radius: 5px; }
+#personal-view .journal-filters [aria-pressed="true"] { color: var(--accent); box-shadow: 0 1px 3px #272a451a; }
+#personal-view .journal-entry {
+  grid-template-columns: 74px minmax(0, 1fr) 12px;
+  padding: 12px 6px 12px 0;
+  gap: clamp(12px, 1.6cqi, 21px);
+}
+#personal-view .journal-entry time {
+  --dye: var(--book-blue);
+  display: grid;
+  place-items: center;
+  min-height: 67px;
+  padding: 6px 3px 7px 8px;
+  color: color-mix(in srgb, var(--dye) 67%, var(--ink));
+  background:
+    linear-gradient(90deg, var(--dye) 0 3px, transparent 3px 6px, color-mix(in srgb, var(--dye) 25%, transparent) 6px 7px, transparent 7px),
+    color-mix(in srgb, var(--dye) 11%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--dye) 29%, var(--paper));
+  border-radius: 4px 6px 6px 4px;
+  box-shadow: inset 0 -2px var(--paper), 0 1px color-mix(in srgb, var(--dye) 42%, transparent);
+  text-align: center;
+  font-size: 10.5px;
+}
+#personal-view .journal-entry:nth-child(4n+2) time { --dye: var(--book-red); }
+#personal-view .journal-entry:nth-child(4n+3) time { --dye: var(--book-green); }
+#personal-view .journal-entry:nth-child(4n+4) time { --dye: var(--book-yellow); }
+#personal-view .journal-entry time strong { color: inherit; font: 600 28px/1 var(--folio-type) !important; }
+#personal-view .journal-entry-copy strong { font-size: 14px; }
+#personal-view .journal-entry-copy > span { font-size: 13px; line-height: 1.65; }
+#personal-view .journal-entry:is(:hover,:focus-visible) { background-color: color-mix(in srgb, var(--accent) 6%, transparent); }
+#personal-view .journal-entry:is(:hover,:focus-visible) .journal-entry-copy > strong { color: var(--accent); }
+#personal-view .journal-entry:is(:hover,:focus-visible)::after { color: var(--accent); }
+#personal-view .personal-daybook {
+  padding: clamp(12px, 1.5cqi, 18px);
+  border: 1px solid var(--folio-rule);
+  background: var(--paper);
+  border-radius: 9px;
+  box-shadow: 0 3px 0 -1px var(--paper), 0 3px var(--folio-rule);
+}
+#personal-view .personal-month-bar { border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 5px; flex-wrap: wrap; }
+#personal-view .personal-month-bar button { min-width: 34px; min-height: 34px; border-radius: 5px; }
+#personal-view #personal-calendar :is(small,button) { font-variant-numeric: tabular-nums; font-size: 13px; }
+#personal-view #personal-calendar small { font-size: 12px; }
+#personal-view #personal-calendar button { min-height: 34px; border-radius: 6px; }
+#personal-view #personal-calendar button.today { background: var(--accent); color: var(--accent-contrast); }
+#personal-view #personal-calendar button.today:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+#personal-view #personal-calendar button:is(.has-diary,.has-ai-diary) { font-weight: 650; }
+#personal-view .diary-legend { gap: 3px; justify-content: space-between; }
+#personal-view .diary-legend button { font-size: 12px; }
+#personal-view #diary-choice strong { margin-block: 8px 4px; font-variant-numeric: tabular-nums; }
+#personal-view .diary-choice-group button:first-child { font-weight: 600; }
+@container journal (max-width: 690px) {
+  #personal-view .journal-layout { grid-template-columns: minmax(0, 1fr); }
+  #personal-view .journal-cover { min-height: 174px; }
+  #personal-view .journal-cover::after {
+    inset: 0 0 0 46%;
+    background-size: max(100%, 330px) auto;
+    background-position: 43% center;
+    mask-image: linear-gradient(90deg, transparent, black 12%);
+  }
+  #personal-view #personal-today { display: grid; }
+  #personal-view .personal-daybook { padding-inline: 4cqi; }
+}
+@container journal (max-width: 415px) {
+  #personal-view .journal-cover { padding: 15px 0 15px 17px; gap: 6px; }
+  #personal-view .journal-cover > * { max-inline-size: 53%; }
+  #personal-view .journal-cover::after { inset-inline-start: 52%; background-position: 43% center; }
+  #personal-view #personal-today strong { font-size: clamp(23px, 8cqi, 30px) !important; }
+  #personal-view .journal-entry { grid-template-columns: 69px minmax(0, 1fr) 7px; }
+  #personal-view .journal-entry time { font-size: 10px; }
+  #personal-view .journal-section-bar h2 { font-size: 16px; }
+  #personal-view .journal-filters button { padding-inline: 7px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #personal-view .journal-entry time { transition: transform 160ms ease; }
+  #personal-view .journal-entry:is(:hover,:focus-visible) time { transform: translateX(3px); }
+}
+
+/* Profile index, bookplates and correspondence. */
+#library-view.personal-archive-view .people-hero {
+  border-radius: 8px;
+  background:
+    repeating-linear-gradient(120deg, color-mix(in srgb, var(--accent) 5%, transparent) 0 1px, transparent 1px 5px) right / 18% 100% no-repeat,
+    linear-gradient(105deg, var(--accent-soft), var(--paper) 78%);
+  border-color: var(--folio-rule);
+}
+#library-view.personal-archive-view .people-avatar {
+  --cover: var(--book-blue);
+  color: color-mix(in srgb, var(--cover) 65%, var(--ink));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--cover) 13%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--cover) 35%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--cover) 21%, transparent);
+  outline-offset: -4px;
+}
+#library-view .people-card:nth-child(4n+2) .people-avatar { --cover: var(--book-green); }
+#library-view .people-card:nth-child(4n+3) .people-avatar { --cover: var(--book-red); }
+#library-view .people-card:nth-child(4n+4) .people-avatar { --cover: var(--book-yellow); }
+#library-view.personal-archive-view .people-chip { border-radius: 4px; background: var(--paper); }
+#library-view.personal-archive-view .people-card-copy { gap: 6px; }
+#library-view.personal-archive-view .people-overview-card { border-radius: 7px; padding: clamp(12px, 1.5vw, 22px); }
+#library-view.personal-archive-view .people-overview-card h3 {
+  font-size: 13px;
+  color: var(--accent);
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+#library-view.personal-archive-view .people-text { line-height: 1.85; }
+#library-view.personal-archive-view .people-event::before { box-shadow: 0 0 0 4px var(--paper), 0 0 0 5px var(--line); }
+#library-view.personal-archive-view .people-event { padding: 0 0 22px 4px; }
+#library-view.personal-archive-view .people-reflection { border-left: 2px solid var(--book-yellow); border-radius: 0 6px 6px 0; }
+#library-view.personal-archive-view .people-record-details > summary { padding: 8px 4px; }
+#library-view.personal-archive-view .people-record-details > summary:hover { color: var(--accent); }
+#library-view .people-form-event { border-color: var(--folio-rule); border-radius: 7px; }
+#library-view .people-form-event legend { color: var(--accent); font-weight: 650; }
+#library-view .people-form-event .text-button { color: var(--danger); padding: 7px; border-radius: 5px; }
+#library-view .people-form-event .text-button:hover { background: color-mix(in srgb, var(--danger) 9%, transparent); }
+.people-form [aria-invalid="true"] { border-color: var(--danger); }
+.people-form .people-section-heading { flex-wrap: wrap; }
+@media (max-width: 460px) {
+  #library-view.personal-archive-view .people-hero { gap: 11px; padding: 12px; }
+  #library-view.personal-archive-view .people-hero .people-avatar { width: 46px; height: 50px; font-size: 16px; }
+  #library-view.personal-archive-view .people-hero .people-actions { flex: 1 0 100%; }
+  #library-view.personal-archive-view .people-hero button { flex: 1 1 auto; padding-inline: 6px; }
+  #library-view.personal-archive-view .people-badges { flex-wrap: wrap; gap: 5px; }
+}
+
+/* A ledger with fine engraved rules. All numbers remain selectable text. */
+#finance-view .finance-toolbar { align-items: center; gap: 9px; }
+#finance-view .finance-toolbar > button:nth-last-child(3) { margin-inline-start: auto; }
+#finance-view .finance-toolbar > button:nth-last-child(2) { margin-inline-start: 0; }
+#finance-view .finance-toolbar :is(.finance-month-trigger, .finance-select, .secondary-button, .primary-button) {
+  min-height: 38px;
+  border-radius: 6px;
+}
+#finance-view .finance-month-trigger::after {
+  content: "";
+  width: 15px;
+  height: 15px;
+  background: currentColor;
+  mask: url("/assets/folio-date.svg") center / contain no-repeat;
+}
+#finance-view .finance-month-trigger:is(:hover, [aria-expanded="true"]) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#finance-view .finance-month-menu {
+  margin: 0;
+  inset: auto;
+  padding: 13px;
+  border-radius: 10px;
+  border-color: var(--folio-rule);
+  box-shadow: 0 5px 18px #0f163820, 0 18px 46px #0f163814;
+}
+#finance-view .finance-year-nav { padding-bottom: 10px; }
+#finance-view .finance-year-nav strong { font-weight: 650; }
+#finance-view .finance-month-menu button { border-radius: 5px; min-height: 34px; }
+#finance-view .finance-month-menu .finance-month-option[aria-pressed="true"] {
+  color: var(--accent-contrast);
+  background: var(--accent);
+}
+#finance-view .finance-month-menu footer { padding-top: 7px; border-top: 1px solid var(--line); }
+#finance-view .finance-month-menu .finance-text-button { font-size: 13px; padding-inline: 8px; }
+#finance-view .finance-month-menu button:hover:not([aria-pressed="true"]) { background: var(--accent-soft); color: var(--accent); }
+#finance-view .finance-month-menu button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+#finance-view .finance-balance-grid { flex-wrap: wrap; overflow: visible; }
+@media (min-width: 971px) and (min-height: 581px) {
+  #finance-view { overflow-y: auto; }
+  #finance-view .finance-workspace { min-height: min(335px, 51dvh); }
+  #finance-view .finance-month-totals { max-height: 9em; overflow-y: auto; }
+}
+#finance-view .finance-balance {
+  --dye: var(--book-blue);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid color-mix(in srgb, var(--dye) 32%, var(--paper));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dye) 8%, var(--paper));
+  gap: 10px;
+}
+#finance-view .finance-balance:nth-child(3n+2) { --dye: var(--book-green); }
+#finance-view .finance-balance:nth-child(3n+3) { --dye: var(--book-yellow); }
+#finance-view .finance-balance::before, #finance-view .finance-balance::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 36%;
+  background: repeating-radial-gradient(ellipse at 99% var(--center, 12%), transparent 0 5px, var(--dye) 6px, transparent 7px 9px);
+  opacity: .22;
+  mask-image: linear-gradient(90deg, transparent, black);
+  pointer-events: none;
+}
+#finance-view .finance-balance::after { --center: 88%; }
+#finance-view .finance-balance > span { color: color-mix(in srgb, var(--dye) 53%, var(--ink)); font-size: 12px; font-weight: 600; }
+#finance-view .finance-balance > strong {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: clamp(16px, 2.4cqi, 27px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+#finance-view :is(.finance-accounts, .finance-ledger) { border-radius: 8px; border-color: var(--folio-rule); }
+#finance-view .finance-section-heading { align-items: center; }
+#finance-view .finance-section-heading h2 { font-size: 16px; font-weight: 650; }
+#finance-view .finance-section-heading > button {
+  padding: 0;
+  min-width: 32px;
+  min-height: 32px;
+  font-size: 17px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 5px;
+}
+#finance-view .finance-browse .finance-field { min-width: 0; max-width: 100%; }
+#finance-view .finance-month-totals:empty { display: none; }
+#finance-view .finance-month-totals { gap: 8px 18px; font-size: 12px; overflow-wrap: anywhere; }
+#finance-view .finance-account-icon { border-radius: 5px; border: 1px solid color-mix(in srgb, var(--accent) 16%, transparent); }
+#finance-view .finance-account-balance { overflow-wrap: anywhere; font-size: 16px; }
+#finance-view :is(.finance-account-heading, .finance-entry-title) > strong { font-size: 13px; font-weight: 600; }
+#finance-view .finance-entry > strong { overflow-wrap: anywhere; white-space: normal; min-width: 0; }
+@container ledger (min-width: 741px) {
+  #finance-view .finance-entry > strong { max-width: 40%; }
+}
+#finance-view .finance-income { color: color-mix(in srgb, var(--book-green) 74%, var(--ink)); }
+#finance-view .finance-expense { color: color-mix(in srgb, var(--book-red) 84%, var(--ink)); }
+#finance-view .finance-account, #finance-view .finance-entry { border-color: var(--line); }
+#finance-view .finance-entry:hover { background: color-mix(in srgb, var(--accent) 3%, transparent); }
+#finance-view .finance-accounts .finance-text-button:hover { background: var(--accent-soft); color: var(--accent); }
+
+.finance-dialog .finance-field, .people-form .finance-field { font-size: 12px; gap: 6px; }
+.finance-dialog .finance-field > span, .people-form .finance-field > span { color: var(--ink); font-weight: 500; }
+.finance-dialog .finance-field[hidden] { display: none !important; }
+.finance-dialog .finance-field :is(input,textarea), .people-form .finance-field :is(input,textarea) { min-width: 0; max-width: 100%; }
+.finance-dialog .finance-form-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 15px; }
+.finance-dialog .finance-form-grid > .finance-field:last-child:nth-child(odd),
+.finance-dialog .finance-form-grid > .finance-field:nth-child(5):has(+ [hidden]),
+.finance-dialog .finance-form-grid > .finance-field:has(.finance-category-control) { grid-column: 1 / -1; }
+.finance-dialog .finance-dialog-heading, .finance-dialog.personal-entry-dialog > h2 {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+.finance-dialog .finance-dialog-heading h2, .finance-dialog.personal-entry-dialog > h2 { font-size: 18px; font-weight: 650; }
+.finance-dialog .finance-close {
+  width: 34px;
+  height: 34px;
+  font-size: 21px;
+  color: var(--ink);
+  background: var(--soft);
+  border-radius: 6px;
+  line-height: 1;
+}
+.finance-dialog .finance-close:hover { color: var(--accent); background: var(--accent-soft); }
+.finance-dialog .finance-templates:empty { display: none; }
+.finance-dialog .finance-select:not(.finance-category-picker) { min-width: 0; width: 100%; }
+.finance-dialog .finance-select .review-mode-picker-label { min-width: 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.finance-dialog .finance-field .finance-category-control > input { background: transparent; border-color: transparent; outline: none; box-shadow: none; }
+.finance-dialog .finance-field .finance-category-control > input:focus,
+.finance-dialog .finance-field .finance-category-control > input:focus-visible { outline: none; border-color: transparent; box-shadow: none; }
+.finance-dialog .finance-field .finance-category-control:focus-within { border-color: var(--accent); outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px; }
+.finance-dialog .finance-category-control > .finance-category-picker { width: 44px; min-width: 44px; border: 0; outline: none; box-shadow: none; }
+.finance-dialog .finance-category-control > .finance-category-picker:focus-visible,
+.finance-dialog .finance-category-control > .finance-category-picker[aria-expanded=true] { outline: none; }
+@container ledger (max-width: 740px) {
+  #finance-view .finance-toolbar { gap: 7px; }
+  #finance-view .finance-toolbar > button:nth-last-child(3) { margin-inline: 0; }
+  #finance-view .finance-balance { flex-basis: calc(50% - 4px); padding: 13px 10px; }
+  #finance-view .finance-balance > strong { font-size: clamp(15px, 4cqi, 20px); }
+  #finance-view .finance-month-trigger { gap: 6px; }
+  #finance-view .finance-balance::before, #finance-view .finance-balance::after { opacity: .18; }
+}
+@container ledger (max-width: 365px) {
+  #finance-view .finance-toolbar { gap: 5px; }
+  #finance-view .finance-toolbar button { padding-inline: 4px; font-size: 12px; }
+  #finance-view .finance-heading-actions { gap: 5px; }
+  #finance-view .finance-balance > span { font-size: 11px; }
+  #finance-view .finance-balance > strong { font-size: 14px; }
+}
+@media (max-width: 480px) {
+  .finance-dialog .finance-form-grid { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .finance-dialog .finance-field { margin-block: 6px; }
+  .finance-dialog .finance-dialog-heading, .finance-dialog.personal-entry-dialog > h2 { padding-bottom: 10px; margin-bottom: 10px; }
+}
+@media (max-height: 500px) {
+  #finance-view .finance-month-menu { padding: 8px; }
+  #finance-view .finance-month-menu .finance-month-grid { gap: 2px; }
+  #finance-view .finance-month-menu .finance-month-option { padding: 6px 4px; }
+}
+
+
+/* The date field keeps its native date semantics and keyboard controls. */
+:is(.finance-dialog, .people-form) .finance-field input[type="date"] {
+  color: var(--ink);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  padding-block: 7px;
+}
+:is(.finance-dialog, .people-form) .finance-field input[type="date"]::-webkit-calendar-picker-indicator {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  margin: 0 0 0 4px;
+  background: var(--muted);
+  mask: url("/assets/folio-date.svg") center / 16px 16px no-repeat;
+  cursor: pointer;
+}
+:is(.finance-dialog, .people-form) .finance-field input[type="date"]::-webkit-calendar-picker-indicator:hover {
+  background: var(--accent);
+}
+#library-view.personal-archive-view #library-detail > .detail-header {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+  margin-bottom: 13px;
+}
+#library-view.personal-archive-view #library-detail > .detail-header h2 {
+  padding-inline-start: 11px;
+  border-inline-start: 3px solid var(--accent);
+  line-height: 1.4;
+}
+#library-view.personal-archive-view #library-detail > .source-block { margin-top: 12px; }
+#library-view.personal-archive-view #library-detail .source-block > h3 {
+  font-size: 12px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+#library-view.personal-archive-view #library-detail .memory-body-reader {
+  padding: clamp(12px, 1.6vw, 22px);
+  font-size: 14px;
+  line-height: 1.9;
+  background: color-mix(in srgb, var(--soft) 38%, var(--paper));
+  border-color: var(--line);
+  scrollbar-gutter: auto;
+}
+#library-view.personal-archive-view #library-detail .memory-body-actions { flex-wrap: wrap; gap: 7px; }
+#library-view.personal-archive-view #library-detail .meta-label { font-size: 11px; margin-bottom: 4px; }
+#library-view.personal-archive-view #library-detail .meta-value { font-size: 12px; }
+#library-view.personal-archive-view #library-detail .detail-actions { justify-content: flex-start; }
+#library-view.personal-archive-view #library-detail .detail-actions button { white-space: normal; overflow-wrap: anywhere; }
+#library-view.personal-archive-view #library-list .item-title { overflow-wrap: anywhere; }
+

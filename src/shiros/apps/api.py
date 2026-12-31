@@ -5,12 +5,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.requests import Request
 
+from shiros import __version__
 from shiros.adapters.database.connection import check_database, make_engine
 from shiros.config import Settings
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="ShirOS", version="0.8.7")
+    app = FastAPI(title="ShirOS", version=__version__)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_: Request, __: RequestValidationError) -> JSONResponse:

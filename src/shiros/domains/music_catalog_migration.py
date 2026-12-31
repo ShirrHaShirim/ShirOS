@@ -7,7 +7,6 @@ from uuid import UUID
 
 from sqlalchemy import Connection, text
 
-from shiros.adapters.database.records import lock_writes
 from shiros.domains import music_catalog
 from shiros.identity import DatabasePermissions
 
@@ -24,7 +23,9 @@ def apply_plan(c: Connection, actor: UUID, scope: UUID, plan: dict[str, Any]) ->
     )
 
     DatabasePermissions(c).require(actor, scope, "music_write")
-    lock_writes(c)
+    from shiros.domains.music_writes import barrier
+
+    barrier(c, scope)
     retired = [
         entry for entry in plan["retire"] if not music_catalog.redirect(c, scope, UUID(entry["id"]))
     ]

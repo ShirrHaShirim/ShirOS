@@ -15,6 +15,7 @@ import time
 from collections import deque
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -186,7 +187,8 @@ class OwnerOAuthProvider(
                 "input{box-sizing:border-box;width:100%;padding:12px}button{padding:10px 20px;"
                 "margin:16px 8px 0 0}small{overflow-wrap:anywhere}</style><h1>连接 ShirOS</h1>"
                 f"<p>允许 <b>{name}</b> 访问 ShirOS？</p>"
-                "<p>访问范围为本机给 Gemini 授予的权限。当前默认只读，可查询记忆、知识和曲库。</p>"
+                "<p>访问范围为本机给该客户端授予的权限"
+                "（包含记忆、文件库读写、知识库、Lean 形式验证与艺术库等已开启的能力）。</p>"
                 f"<p><small>授权后返回：{callback}</small></p>"
                 '<form action="/consent" method="post">'
                 f'<input type="hidden" name="request" value="{handle_html}">'
@@ -276,11 +278,11 @@ class OwnerOAuthProvider(
             '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<meta http-equiv="refresh" content="0;url={target}">'
-            '<title>返回 Gemini</title></head><body>'
-            f'<h1>{message}，正在返回 Gemini…</h1>'
-            '<p>如果没有自动跳转，请点击下面的链接。无需再次输入密码。</p>'
+            "<title>返回 Gemini</title></head><body>"
+            f"<h1>{message}，正在返回 Gemini…</h1>"
+            "<p>如果没有自动跳转，请点击下面的链接。无需再次输入密码。</p>"
             f'<a id="return-to-client" href="{target}">返回 Gemini</a>'
-            '</body></html>',
+            "</body></html>",
         )
         response.delete_cookie("shiros_consent", path="/consent", secure=True, samesite="strict")
         return response
@@ -362,6 +364,173 @@ class OwnerOAuthProvider(
         data = self._get("access", token.token) or self._get("refresh", token.token)
         if data:
             self._revoke_family(data["family"])
+
+
+class RequestDiagnostics:
+    """Bounded local traces contain allowlisted protocol labels, never user payloads."""
+
+    METHODS = frozenset(
+        {
+            "initialize",
+            "ping",
+            "tools/list",
+            "tools/call",
+            "notifications/initialized",
+            "resources/list",
+            "resources/templates/list",
+            "prompts/list",
+        }
+    )
+    TOOLS = frozenset(
+        {
+            "search",
+            "rag_search",
+            "rag_read",
+            "fetch",
+            "context",
+            "status",
+            "list_files",
+            "read_file",
+            "write_file",
+            "edit_file",
+            "manage_files",
+            "file_versions",
+            "finance_query",
+            "finance_mutate",
+            "kb_query",
+            "kb_mutate",
+            "lean_status",
+            "lean_verify",
+            "list_memories",
+            "list_tags",
+            "music_query",
+            "music_mutate",
+            "art_query",
+            "art_mutate",
+            "propose_memory",
+            "create_ai_diary",
+            "proposal_status",
+            "create_tag",
+            "add_memory_tags",
+            "edit_memory",
+            "set_evidence_level",
+            "rename_memory",
+            "get_memory_sources",
+            "set_memory_sources",
+            "migrate_memory_sources",
+            "delete_memory",
+            "delete_tag",
+            "remove_memory_tags",
+            "knowledge_query",
+            "knowledge_maintain",
+        }
+    )
+    PATHS = frozenset(
+        {
+            "/mcp",
+            "/register",
+            "/authorize",
+            "/token",
+            "/consent",
+            "/revoke",
+            "/.well-known/oauth-authorization-server",
+            "/.well-known/oauth-protected-resource/mcp",
+        }
+    )
+    MAX_FILE_BYTES = 2 * 1024 * 1024
+
+    def __init__(self, app: ASGIApp, path: Path) -> None:
+        self.app, self.path = app, path
+
+    def _append(self, event: dict[str, Any]) -> None:
+        try:
+            if self.path.exists() and self.path.stat().st_size >= self.MAX_FILE_BYTES:
+                self.path.replace(self.path.with_suffix(".previous.jsonl"))
+            with self.path.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(event, separators=(",", ":")) + "\n")
+        except OSError:
+            # Diagnostics must not interrupt the connection, including during rotation.
+            pass
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["path"] not in self.PATHS:
+            await self.app(scope, receive, send)
+            return
+        started = time.monotonic()
+        event: dict[str, Any] = {
+            "time": datetime.now(UTC).isoformat(),
+            "path": scope["path"],
+            "http_method": scope["method"]
+            if scope["method"] in {"GET", "POST", "DELETE"}
+            else "other",
+            "status": 0,
+        }
+        body, response = bytearray(), bytearray()
+        response_large = False
+
+        async def observe_receive() -> Any:
+            message = await receive()
+            if scope["path"] == "/mcp" and message["type"] == "http.request":
+                chunk = message.get("body", b"")
+                if len(body) + len(chunk) <= MAX_MEMORY_REQUEST_BYTES:
+                    body.extend(chunk)
+                if not message.get("more_body", False):
+                    try:
+                        request = json.loads(body)
+                        if isinstance(request, dict):
+                            method = request.get("method")
+                            event["rpc"] = (
+                                method
+                                if isinstance(method, str) and method in self.METHODS
+                                else "other"
+                            )
+                            params = request.get("params")
+                            if method == "tools/call" and isinstance(params, dict):
+                                name = params.get("name")
+                                event["tool"] = (
+                                    name
+                                    if isinstance(name, str) and name in self.TOOLS
+                                    else "other"
+                                )
+                    except (ValueError, UnicodeDecodeError):
+                        pass
+            return message
+
+        async def observe_send(message: Any) -> None:
+            nonlocal response_large
+            if message["type"] == "http.response.start":
+                event["status"] = message["status"]
+            elif message["type"] == "http.response.body" and scope["path"] == "/mcp":
+                chunk = message.get("body", b"")
+                if len(response) + len(chunk) <= 8192 and not response_large:
+                    response.extend(chunk)
+                else:
+                    response_large = True
+                    response.clear()
+            await send(message)
+
+        try:
+            await self.app(scope, observe_receive, observe_send)
+        except Exception:
+            event["transport_error"] = True
+            raise
+        finally:
+            if event.get("rpc") == "tools/call" and not response_large:
+                try:
+                    payload = json.loads(response)
+                    if isinstance(payload, dict):
+                        result = payload.get("result", {})
+                        if isinstance(result, dict):
+                            structured = result.get("structuredContent", {})
+                            event["tool_error"] = bool(
+                                payload.get("error")
+                                or result.get("isError")
+                                or (isinstance(structured, dict) and structured.get("error"))
+                            )
+                except (ValueError, UnicodeDecodeError):
+                    pass
+            event["duration_ms"] = round((time.monotonic() - started) * 1000)
+            self._append(event)
 
 
 class RemoteBoundary:
@@ -446,7 +615,12 @@ class RemoteBoundary:
         await self.app(scope, replay, secure_send)
 
 
-def create_remote_app(gateway: MemoryGateway, provider: OwnerOAuthProvider) -> Starlette:
+def create_remote_app(
+    gateway: MemoryGateway,
+    provider: OwnerOAuthProvider,
+    *,
+    diagnostics_path: Path | None = None,
+) -> Starlette:
     server = create_server(
         gateway,
         auth_server_provider=provider,
@@ -480,4 +654,6 @@ def create_remote_app(gateway: MemoryGateway, provider: OwnerOAuthProvider) -> S
         ),
     )
     app.add_middleware(RemoteBoundary, origin=provider.origin)
+    if diagnostics_path is not None:
+        app.add_middleware(RequestDiagnostics, path=diagnostics_path)
     return app

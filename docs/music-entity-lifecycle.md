@@ -91,6 +91,16 @@ Track 只能在同一发行内合并。API、工作台与 MCP 复用 MusicServic
 用户已改名、移动或删除的分类不按新出厂树强制还原。旧演出没有明确编制时不按团体名称猜填。
 录音编辑器按同一目录分组展示全部编制，合唱团和室内乐组合自身也保留为可选编制。
 
-## 验证
+## 审计与复验工具
 
-合成 scope 测试覆盖合并谱系、撤销状态、部分更新和权限边界。性能与页面验证见 [v0.7.20 报告](v0.7.20-report.md)。
+- `scripts/audit_music_duplicates.py --output <JSON>`：只读扫描名称、别名、目录、
+  发行外部编号、录音的作品与人员身份组合、父作品循环及历史端点。
+- `scripts/music_list_benchmark.py`：以只读连接测量列表，响应指纹用于前后等价检查。
+- `scripts/verify_music_mcp_v0719.py --database <专用_test库> --output <JSON>`：真实 stdio
+  MCP 合成验收；脚本拒绝在正式库运行合成写入。
+- `scripts/repair_music_v0719.py`：本次人工复核的五组固定 ID 修复计划，默认只预览；
+  先在备份恢复库演练，正式提交必须显式使用 `--production --apply`，检查备份校验和、
+  原资料与待清理修订，事务中处理并再次验证幂等性。它不是按名称批量删除工具。
+
+完整数据核查结果见 [0.7.19 去重审计](v0.7.19-dedup-audit.md)，
+执行数量、实测与来源分工见 [合并工作报告](v0.7.19-report.md)。

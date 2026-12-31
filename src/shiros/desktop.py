@@ -261,7 +261,13 @@ def run() -> None:
             seed_result = import_music_seed(engine, actor, scope, install / "music-seed.json.gz")
         port, token = free_port(), secrets.token_urlsafe(32)
         app = create_workbench(
-            engine, identity, scope, port, token, music_enabled=edition == "full"
+            engine,
+            identity,
+            scope,
+            port,
+            token,
+            music_enabled=edition == "full",
+            warm=edition == "full",
         )
         if args.smoke_test:
             from fastapi.testclient import TestClient
@@ -482,6 +488,15 @@ def run() -> None:
             ensure_borderless(current_window())
             drag_window(current_window())
 
+        from shiros.desktop_windows import open_secondary_window
+
+        def open_workspace(private: bool) -> None:
+            open_secondary_window(
+                port=port, token=token, language=language, private=private,
+                quit_desktop=quit_desktop, open_workspace=open_workspace,
+                set_language=set_language,
+            )
+
         desktop_api = DesktopSettings(
             f"http://127.0.0.1:{port}",
             lambda: current_window().get_current_url(),
@@ -497,6 +512,7 @@ def run() -> None:
             lambda edge: resize_window(current_window(), edge),
             lambda: not fullscreen and not is_maximized(current_window()),
             set_language=set_language,
+            open_workspace=open_workspace,
         )
         window = webview.create_window(
             "ShirOS · Workspace" if language == "en" else "ShirOS · 我的工作台",
@@ -516,10 +532,13 @@ def run() -> None:
             return window
 
         icon = bundle / "shiros-icon.ico"
-        tray = pystray.Icon(
+        from shiros.desktop_tray import create_tray_icon
+
+        tray = create_tray_icon(
             "ShirOS-" + profile_name,
             Image.open(icon),
             "ShirOS",
+            window=current_window,
             menu=pystray.Menu(
                 pystray.MenuItem(
                     lambda item: "Open workspace" if language == "en" else "打开工作台",
@@ -569,7 +588,14 @@ def run() -> None:
             except Exception as error:
                 _append_error_log(data, "borderless", error)
 
+        def close_secondary_windows() -> None:
+            # A tray hide doesn't fire closed. Real shutdown owns this process's windows.
+            for secondary in list(webview.windows):
+                if secondary is not window:
+                    secondary.destroy()
+
         window.events.loaded += apply_frame
+        window.events.closed += close_secondary_windows
         window.events.closing += closing
         window.events.closed += lambda: tray.stop()
         try:

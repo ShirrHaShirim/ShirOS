@@ -1,0 +1,340 @@
+/* Settings and ShirCode are separate dialogs, including when opened from each other.
+   Use the current palette so custom backgrounds, dark mode and accent changes remain live. */
+dialog.desktop-settings-dialog,dialog.capture-dialog,dialog:is(#shircode,#shircode-tasks,#sj-project-dialog) {
+  --panel-rule:color-mix(in srgb,var(--ink) 13%,var(--paper));
+  --panel-tint:color-mix(in srgb,var(--accent) 7%,var(--paper));
+  --panel-caption:color-mix(in srgb,var(--ink) 24%,var(--muted));
+  --panel-rail:color-mix(in srgb,var(--paper) 35%,var(--soft));
+  --panel-highlight:color-mix(in srgb,var(--accent) 17%,var(--paper));
+  border:1px solid var(--panel-rule); border-radius:15px;
+  box-shadow:0 2px 5px #1419270a,0 22px 72px #1419272e;
+  isolation:isolate; overscroll-behavior:contain;
+}
+dialog:is(.desktop-settings-dialog,.capture-dialog,#shircode,#shircode-tasks,#sj-project-dialog)::backdrop {
+  background:rgb(13 21 37 / .31); backdrop-filter:blur(5px);
+}
+.desktop-settings-dialog .desktop-settings-header,
+#shircode > header,#shircode-tasks > header {
+  min-width:0; background:var(--paper); border-bottom:1px solid var(--panel-rule);
+}
+.desktop-settings-dialog .desktop-settings-header h2,
+#shircode .sc-brand h2,#shircode-tasks #sj-heading,#sj-project-dialog #sj-project-heading {
+  font-size:19px; font-weight:650; letter-spacing:-.025em;
+}
+.desktop-settings-dialog .settings-close,
+#shircode #sc-close,#shircode-tasks #sj-close,#shircode-tasks #sj-refresh {
+  display:grid; place-items:center; width:34px; height:34px; flex:none;
+  padding:0; line-height:1; color:var(--panel-caption); border-radius:8px;
+}
+.desktop-settings-dialog .settings-close:hover,
+#shircode #sc-close:hover,#shircode-tasks #sj-close:hover,#shircode-tasks #sj-refresh:hover {
+  background:var(--panel-tint); color:var(--accent);
+}
+
+/* The rail becomes a two-row index on phones. No off-screen categories. */
+.desktop-settings-dialog .settings-navigation {
+  gap:5px; background:var(--panel-rail); border-color:var(--panel-rule);
+}
+.desktop-settings-dialog .settings-tab {
+  display:flex; align-items:center; gap:10px; min-width:0; padding:12px 11px;
+  border-radius:7px; font-size:13px; line-height:1.45; color:var(--panel-caption);
+}
+.desktop-settings-dialog .settings-tab svg {
+  flex:none; fill:none; stroke:currentColor; stroke-width:1.7;
+  stroke-linecap:round; stroke-linejoin:round;
+}
+.desktop-settings-dialog .settings-tab[aria-selected=true] {
+  color:var(--accent); background:var(--paper);
+  box-shadow:inset 0 0 0 1px var(--panel-rule),0 1px 3px #101b2608;
+}
+.desktop-settings-dialog .settings-tab:hover { color:var(--accent) }
+.desktop-settings-dialog .settings-tab:focus-visible { outline-width:1.5px; outline-offset:1px }
+.desktop-settings-dialog :is(.desktop-settings-section,.desktop-settings-row,.settings-client-card) {
+  min-width:0; overflow-wrap:anywhere;
+}
+.desktop-settings-dialog .desktop-settings-section h3,
+.desktop-settings-dialog .api-settings h3 {
+  font-size:18px; font-weight:650; letter-spacing:-.015em; line-height:1.4;
+}
+.desktop-settings-dialog :is(.desktop-settings-help,.desktop-settings-note,.api-note,.appearance-group-label),
+#shircode-tasks .sj-note,#shircode .sc-caption {
+  color:var(--panel-caption);
+}
+.desktop-settings-dialog :is(.desktop-settings-help,.api-main > .api-note) { font-size:13px; line-height:1.7 }
+.desktop-settings-dialog .desktop-settings-row {
+  border-color:var(--panel-rule); border-radius:9px; background:var(--panel-rail);
+}
+.desktop-settings-dialog .desktop-settings-switch[aria-checked=false] {
+  background:color-mix(in srgb,var(--ink) 23%,var(--paper));
+}
+.desktop-settings-dialog .desktop-settings-switch[aria-checked=true]::after {
+  background:var(--accent-contrast,#fff);
+}
+.desktop-settings-dialog .settings-client-heading { gap:10px; flex-wrap:wrap }
+.desktop-settings-dialog .settings-client-card { border-color:var(--panel-rule); border-radius:10px }
+.desktop-settings-dialog .settings-client-model { line-height:1.65; font-size:12px }
+.desktop-settings-dialog .settings-client-model span:first-child { flex:none }
+.desktop-settings-dialog .settings-client-model span:last-child { min-width:0 }
+.desktop-settings-dialog .settings-client-permissions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(90px,100%),1fr)); gap:6px }
+/* These controls also appear before the lazily loaded knowledge styles arrive. */
+.desktop-settings-dialog .settings-client-permissions :is(span,button.cap-toggle-chip) {
+  display:flex; justify-content:center; align-items:center; appearance:none; text-align:center;
+  border:1px solid var(--panel-rule); border-radius:6px; padding:6px;
+  background:var(--paper); color:var(--panel-caption); min-height:32px;
+  font:500 12px/1.5 var(--ui-font,'Segoe UI','Microsoft YaHei',sans-serif);
+}
+.desktop-settings-dialog .settings-client-permissions span { background:var(--panel-rail); border-style:dashed }
+.desktop-settings-dialog .settings-client-permissions button.cap-toggle-chip[aria-pressed=true] {
+  border-color:var(--panel-highlight); color:var(--accent); background:var(--panel-tint);
+}
+.desktop-settings-dialog .settings-client-permissions button.cap-toggle-chip:enabled:hover {
+  border-color:var(--accent); color:var(--accent); cursor:pointer;
+}
+.desktop-settings-dialog .settings-client-permissions button.cap-toggle-chip:disabled { opacity:.6; cursor:wait }
+.desktop-settings-dialog .settings-client-activity { font-size:11px; color:var(--panel-caption) }
+.desktop-settings-dialog .settings-clients-error,
+.desktop-settings-dialog .settings-clients-empty { padding:22px; text-align:center; line-height:1.7 }
+dialog.capture-dialog {
+  --capture-gutter:clamp(16px,4vw,24px);
+  max-width:calc(100vw - 20px); max-height:calc(100dvh - 20px);
+  padding:0 var(--capture-gutter) var(--capture-gutter); scroll-padding-block:74px 16px;
+  overflow-wrap:anywhere;
+}
+dialog.capture-dialog .capture-dialog-heading {
+  position:sticky; top:0; z-index:1; padding:13px 0;
+  background:var(--paper); border-bottom:1px solid var(--panel-rule);
+}
+dialog.capture-dialog .capture-dialog-heading button { flex:none }
+dialog.capture-dialog .capture-field { font-size:13px; line-height:1.6; color:var(--ink) }
+dialog.capture-dialog .capture-field :is(input,select) {
+  min-width:0; border-color:var(--panel-rule); background-color:var(--panel-rail); font:inherit;
+}
+dialog.capture-dialog .capture-field :is(input,select):focus-visible {
+  outline:2px solid var(--panel-highlight); outline-offset:1px; border-color:var(--accent);
+}
+dialog.capture-dialog .capture-checkbox { line-height:1.65 }
+dialog.capture-dialog .capture-linked-file { flex-wrap:wrap }
+dialog.capture-dialog .capture-delete-controls { flex-wrap:wrap }
+
+/* Theme cards are styled by folio-theme.css. */
+.desktop-settings-dialog .appearance-group-label { font-weight:600; font-size:13px }
+.desktop-settings-dialog :is(.appearance-presets,.appearance-pickers,.appearance-row-inline) {
+  flex-wrap:wrap; min-width:0;
+}
+.desktop-settings-dialog .appearance-color-control { flex:1 1 200px; min-width:0; border-radius:8px }
+.desktop-settings-dialog .appearance-color-hex { font:12px/1.5 Consolas,monospace }
+.desktop-settings-dialog .appearance-preset-chip { min-height:34px; border-radius:7px }
+.desktop-settings-dialog .appearance-preset-chip[aria-checked=true] { background:var(--panel-tint) }
+.desktop-settings-dialog .settings-language { background-color:var(--paper); border-color:var(--panel-rule) }
+
+/* API directory, role assignments and editor. */
+.desktop-settings-dialog .api-settings { grid-template-columns:minmax(0,1fr); min-width:0 }
+.desktop-settings-dialog .api-main { min-width:0; scroll-padding-block:10px }
+.desktop-settings-dialog .api-head { min-width:0 }
+.desktop-settings-dialog .api-head .api-back + h3 {
+  overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+}
+.desktop-settings-dialog .api-list { border-color:var(--panel-rule); margin-top:18px; border-radius:9px }
+.desktop-settings-dialog .api-row {
+  min-width:0; padding:15px 16px; gap:13px; grid-template-columns:minmax(0,1fr) minmax(0,max-content) 12px;
+}
+.desktop-settings-dialog .api-row:hover { background:var(--panel-tint) }
+.desktop-settings-dialog .api-row:hover .api-chevron { color:var(--accent); transform:translateX(2px) rotate(45deg) }
+.desktop-settings-dialog .api-description { position:relative; padding-left:43px }
+.desktop-settings-dialog .api-description::before {
+  content:""; position:absolute; left:0; top:50%; transform:translateY(-50%); width:32px; height:32px;
+  border:1px solid var(--panel-rule); border-radius:8px; background:var(--panel-rail);
+}
+.desktop-settings-dialog .api-description::after {
+  content:""; position:absolute; left:7px; top:50%; transform:translateY(-50%); width:20px; height:20px;
+  background:var(--accent);
+  mask:center / contain no-repeat url("/assets/folio-chip.svg");
+}
+.desktop-settings-dialog .api-row[data-location=remote] .api-description::after {
+  mask-image:url("/assets/folio-cloud.svg");
+}
+.desktop-settings-dialog .api-description .api-note {
+  font-family:Consolas,monospace; font-size:12px; line-height:1.6;
+}
+.desktop-settings-dialog .api-tags { max-width:220px; overflow-wrap:anywhere }
+.desktop-settings-dialog .api-tags span { font-size:12px; line-height:1.45; border-radius:5px }
+.desktop-settings-dialog .api-shircode {
+  background:var(--panel-tint); border-color:var(--panel-highlight); border-radius:9px;
+}
+.desktop-settings-dialog .api-routing { margin-top:23px; padding-top:18px }
+.desktop-settings-dialog .api-routing dl { row-gap:0 }
+.desktop-settings-dialog .api-routing dl div { border-bottom:1px solid var(--line); padding:8px 0 }
+.desktop-settings-dialog .api-routing dt { min-width:0; flex:0 1 auto; overflow-wrap:anywhere }
+.desktop-settings-dialog .api-field { color:var(--ink); font-size:13px; font-weight:550 }
+.desktop-settings-dialog .api-field :is(input,select) { min-width:0; font-weight:400 }
+.desktop-settings-dialog :is(.api-head,.api-footer,.api-key-info,.api-probe,.api-actions) {
+  flex-wrap:wrap; min-width:0;
+}
+.desktop-settings-dialog .api-footer { max-height:34dvh; overflow:auto; overscroll-behavior:contain }
+.desktop-settings-dialog .api-actions { max-width:100%; justify-content:flex-end }
+.desktop-settings-dialog .api-status { max-height:11dvh; overflow:auto; min-width:0; flex:1 1 150px }
+.desktop-settings-dialog .api-status:empty { display:none }
+.desktop-settings-dialog .api-allowances { gap:7px 12px }
+.desktop-settings-dialog .api-checkbox { min-height:30px; overflow-wrap:anywhere }
+.desktop-settings-dialog .api-checkbox:hover { color:var(--accent) }
+
+/* Shared form details. Keep space for the global select picker and its arrow. */
+.desktop-settings-dialog .api-field :is(input,select),
+#shircode .sc-controls :is(select,textarea),#shircode-tasks :is(select,textarea,input:not([type=checkbox])) {
+  border:1px solid var(--panel-rule); border-radius:7px; color:var(--ink); background-color:var(--paper);
+  min-width:0; max-width:100%;
+}
+.desktop-settings-dialog .api-field :is(input,select):focus-visible,
+#shircode .sc-controls :is(select,textarea):focus-visible,
+#shircode-tasks :is(select,textarea,input:not([type=checkbox])):focus-visible {
+  outline:2px solid var(--panel-highlight); outline-offset:1px; border-color:var(--accent);
+}
+.desktop-settings-dialog .api-field input:read-only { background:var(--panel-rail) }
+#shircode-tasks #sj-project-dialog input[aria-invalid=true] { border-color:var(--danger) }
+.desktop-settings-dialog .api-advanced summary,#shircode :is(#sc-input,#sc-trace) summary,
+#shircode-tasks :is(#sj-sources,#sj-guide,#sj-snapshot) summary {
+  display:flex; align-items:center; gap:9px; list-style:none; cursor:pointer;
+}
+.desktop-settings-dialog .api-advanced summary::before,#shircode :is(#sc-input,#sc-trace) summary::before,
+#shircode-tasks :is(#sj-sources,#sj-guide,#sj-snapshot) summary::before {
+  content:""; width:6px; height:6px; flex:none; transform:rotate(-45deg);
+  border:solid var(--panel-caption); border-width:0 1.5px 1.5px 0;
+}
+.desktop-settings-dialog .api-advanced[open] summary::before,#shircode :is(#sc-input,#sc-trace)[open] summary::before,
+#shircode-tasks :is(#sj-sources,#sj-guide,#sj-snapshot)[open] summary::before {
+  transform:rotate(45deg) translate(-1px,-1px); border-color:var(--accent);
+}
+
+/* ShirCode. Hand-drawn folios with code and binding marks. */
+#shircode .sc-controls,#shircode-tasks .sj-rail {
+  background:var(--panel-rail); border-color:var(--panel-rule);
+}
+#shircode .sc-brand span { border-radius:7px; background:var(--accent); color:var(--accent-contrast,#fff) }
+#shircode #sc-version { font:12px/1.5 Consolas,monospace }
+#shircode .sc-controls { min-width:0; overscroll-behavior:contain }
+#shircode #sc-input pre { padding:12px; background:var(--paper); border:1px solid var(--panel-rule); border-radius:8px }
+#shircode #sc-output .sc-empty {
+  display:flex; flex-direction:column; justify-content:center; align-items:center; gap:18px;
+  max-width:440px; margin:0 auto; text-align:center; text-wrap:balance;
+  color:var(--panel-caption); line-height:1.8;
+}
+#shircode #sc-output .sc-empty::before,#shircode-tasks #sj-list > .sj-note::before {
+  content:""; display:block; width:116px; height:86px; flex:none; background:var(--accent);
+  mask:center/contain no-repeat url("/assets/folio-drafting.svg");
+}
+#shircode :is(.sc-actions,footer) button,#shircode-tasks :is(#sj-new,button.sj-primary) {
+  min-height:37px; border-radius:7px; font-weight:550;
+}
+#shircode #sc-go { min-width:82px }
+#shircode #sc-trace summary { white-space:normal; overflow-wrap:anywhere }
+#shircode #sc-history select { max-width:100%; text-overflow:ellipsis }
+#shircode :is(.sc-controls,.sc-head,.sc-review,#sc-history) { overflow-wrap:anywhere }
+#shircode .sc-head { font-size:14px; line-height:1.6 }
+#shircode #sc-use { max-width:100%; white-space:normal }
+#shircode-tasks #sj-list > .sj-note { text-align:center; margin:clamp(14px,10dvh,88px) auto 0 }
+#shircode-tasks #sj-list > .sj-note::before { width:65px; height:50px; opacity:.85; margin:0 auto 12px }
+#shircode-tasks #sj-list button.sj-job[aria-current=true] {
+  border-color:var(--panel-rule); box-shadow:inset 3px 0 var(--accent);
+}
+#shircode-tasks #sj-list .sj-subject { font-weight:550 }
+#shircode-tasks #sj-list .sj-badge { font-size:12px; font-weight:550 }
+#shircode-tasks #sj-workspace-box p { margin:5px 0 0 }
+#shircode-tasks #sj-selected { margin-left:auto; text-align:right; min-width:0; flex:1 }
+#shircode-tasks :is(#sj-sources,#sj-guide,#sj-snapshot) { border-radius:8px; border-color:var(--panel-rule) }
+#shircode-tasks :is(#sj-sources,#sj-guide,#sj-snapshot)[open] { background:var(--panel-rail) }
+#shircode-tasks #sj-checks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr)); gap:4px 12px }
+#shircode-tasks #sj-checks label { min-height:32px; cursor:pointer }
+/* Give the action row its own track so it never sits on top of a field. */
+#shircode-tasks #sj-edit:not([hidden]) {
+  display:grid; height:100%; padding:0;
+  grid-template-rows:minmax(0,1fr) auto; grid-template-columns:minmax(0,1fr);
+}
+#shircode-tasks #sj-fields {
+  min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain;
+  padding:20px 30px 16px; scroll-padding-block:8px;
+}
+#shircode-tasks #sj-edit .sj-submit { position:static; margin:0; border-top-color:var(--panel-rule) }
+#shircode-tasks :is(#sj-project-dialog,#sj-edit,#sj-detail) :is(input,select,textarea,button,summary) {
+  scroll-margin-block:10px;
+}
+#shircode-tasks #sj-project-dialog form { gap:18px; padding:24px }
+#sj-project-dialog #sj-project-heading { border-bottom:1px solid var(--panel-rule); padding-bottom:15px }
+#sj-project-dialog .sj-row { flex-wrap:wrap }
+#sj-project-dialog #sj-project-error { overflow-wrap:anywhere; color:var(--danger) }
+#shircode-tasks :is(#sj-banner,#sj-problem) { max-height:22dvh; overflow:auto; overflow-wrap:anywhere }
+
+/* Compact dialog widths and short landscape windows. */
+@media(min-width:721px) {
+  .desktop-settings-dialog[open] { grid-template-columns:195px minmax(0,1fr) }
+  dialog#shircode-tasks { height:min(774px,calc(100dvh - 36px)) }
+  #shircode-tasks #sj-edit .sj-options { margin-block:14px 9px }
+  #shircode-tasks #sj-edit :is(#sj-sources,#sj-guide) { margin-block:13px }
+  #shircode-tasks #sj-edit .sj-project-row { margin-bottom:14px }
+}
+@media(max-width:760px) {
+  #shircode-tasks #sj-fields { padding:17px 18px }
+}
+@media(max-width:720px) {
+  .desktop-settings-dialog .settings-navigation {
+    display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:4px; padding:7px 10px; max-height:24dvh;
+  }
+  .desktop-settings-dialog .settings-tab {
+    padding:7px 4px; min-height:34px; gap:6px; justify-content:center;
+    white-space:normal; font-size:12px; line-height:1.4; text-align:center; overflow-wrap:anywhere;
+  }
+  .desktop-settings-dialog .settings-tab svg { width:15px; height:15px }
+  .desktop-settings-dialog .api-head h3 { font-size:16px }
+  .desktop-settings-dialog .api-row { padding:13px; gap:9px }
+  .desktop-settings-dialog .api-footer { padding-block:10px }
+  #shircode-tasks .sj-rail { min-width:0 }
+  #shircode #sc-output .sc-empty { padding:10px 0 24px; gap:10px }
+  #shircode #sc-output .sc-empty::before { width:78px; height:58px }
+}
+@media(max-width:510px) {
+  dialog.desktop-settings-dialog,dialog:is(#shircode,#shircode-tasks) {
+    width:calc(100vw - 12px); max-width:calc(100vw - 12px);
+    height:calc(100dvh - 16px); max-height:calc(100dvh - 16px); border-radius:12px;
+  }
+  .desktop-settings-dialog .settings-tab svg { display:none }
+  .desktop-settings-dialog #settings-page-window .desktop-settings-row {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; padding:14px;
+  }
+  .desktop-settings-dialog .settings-navigation { padding-block:6px }
+  .desktop-settings-dialog .settings-client-permissions { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .desktop-settings-dialog .desktop-settings-header { padding:7px 10px 7px 16px }
+  .desktop-settings-dialog .desktop-settings-header h2,#shircode .sc-brand h2,#shircode-tasks #sj-heading { font-size:16px }
+  .desktop-settings-dialog .api-settings { --api-spacing:13px }
+  .desktop-settings-dialog .api-head { padding-block:11px 6px; gap:6px }
+  .desktop-settings-dialog .api-row { grid-template-columns:minmax(0,1fr) 10px; gap:7px; padding:12px }
+  .desktop-settings-dialog .api-tags { max-width:none; margin-left:43px }
+  .desktop-settings-dialog .api-routing dl { gap:0 }
+  .desktop-settings-dialog .api-actions { gap:6px }
+  .desktop-settings-dialog .api-main > .api-note { font-size:12px }
+  .desktop-settings-dialog .appearance-pickers { gap:8px }
+  .desktop-settings-dialog .appearance-presets { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
+  .desktop-settings-dialog .appearance-preset-chip { justify-content:center; padding:6px }
+  #shircode-tasks > header.sj-row { gap:5px }
+  #shircode-tasks #sj-project-dialog form { padding:17px; gap:14px }
+  #shircode-tasks .sj-project-row { grid-template-columns:minmax(0,1fr) auto auto }
+  #shircode-tasks .sj-options { grid-template-columns:minmax(94px,2fr) minmax(0,3fr) }
+  #shircode-tasks #sj-fields { padding:14px }
+  #shircode .sc-actions { flex-wrap:wrap }
+  #shircode .sc-head { flex-wrap:wrap }
+}
+@media(max-height:500px) {
+  dialog.desktop-settings-dialog,dialog:is(#shircode,#shircode-tasks) {
+    height:calc(100dvh - 12px); max-height:calc(100dvh - 12px);
+  }
+  .desktop-settings-dialog .desktop-settings-header,#shircode > header,#shircode-tasks > header { padding-block:4px }
+  .desktop-settings-dialog .api-head,.desktop-settings-dialog .api-footer { padding-block:6px }
+  .desktop-settings-dialog .api-settings { display:block; overflow:auto; overscroll-behavior:contain }
+  .desktop-settings-dialog .api-main,.desktop-settings-dialog .api-footer { overflow:visible; max-height:none }
+  .desktop-settings-dialog .api-status { overflow:visible; max-height:none }
+  #shircode .sc-review { overflow:auto }
+  #shircode #sc-output { flex:0 0 auto; min-height:90px; overflow:visible }
+  #shircode-tasks #sj-project-dialog form { gap:12px; padding:14px }
+  #shircode-tasks #sj-project-dialog textarea { min-height:80px; max-height:30dvh }
+  #shircode-tasks #sj-edit:not([hidden]) { display:block; height:auto }
+  #shircode-tasks #sj-fields { overflow:visible }
+}

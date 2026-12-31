@@ -10,6 +10,27 @@ from shiros.domains.music_profiles import identity_id
 
 
 @pytest.mark.integration
+def test_profile_root_recordings_list_and_count_exclude_children(db_engine: Engine, tmp_path: Path):
+    s = service(db_engine, tmp_path)
+    person = run(s, "save", object={"kind": "person", "title": "Profile performer"})["item"]
+    root = run(s, "save", object={"kind": "recording", "title": "Album", "relations": [
+        {"role": "performer", "object_id": person["id"]}
+    ]})["item"]
+    child = run(s, "save", object={"kind": "recording", "title": "Song", "relations": [
+        {"role": "performer", "object_id": person["id"]},
+        {"role": "parent_recording", "object_id": root["id"]}
+    ]})["item"]
+    args = {"profile_id": person["id"], "profile_section": "recording", "kind": "recording"}
+    all_items = run(s, "list", **args)
+    roots = run(s, "list", **args, root_recordings=True)
+    sections = run(s, "profile-sections", id=person["id"], root_recordings=True)["items"]
+    assert {x["id"] for x in all_items["items"]} == {root["id"], child["id"]}
+    assert [x["id"] for x in roots["items"]] == [root["id"]]
+    assert next(x["total"] for x in sections if x["section"] == "recording") == roots["total"] == 1
+    assert run(s, "list", kind="recording", parent_recording_id=root["id"])["items"][0]["id"] == child["id"]
+
+
+@pytest.mark.integration
 def test_publisher_profile_lists_published_works_without_performance_credit(
     db_engine: Engine, tmp_path: Path
 ):
@@ -356,19 +377,26 @@ def test_multiple_classes_genres_subworks_and_credit_rules(db_engine: Engine, tm
     rock = run(s, "save", object={"kind": "work", "title": "Rock only", "music_classes": ["rock"]})[
         "item"
     ]
-    with pytest.raises(ValueError, match="music.class_relation_mismatch"):
-        run(
-            s,
-            "save",
-            object={
-                "kind": "recording",
-                "title": "Invalid conductor",
-                "relations": [
-                    {"object_id": rock["id"], "role": "work"},
-                    {"object_id": artist["id"], "role": "conductor"},
-                ],
-            },
-        )
+    conducted = run(
+        s,
+        "save",
+        object={
+            "kind": "recording",
+            "title": "Conducted rock recording",
+            "relations": [
+                {"object_id": rock["id"], "role": "work"},
+                {
+                    "object_id": artist["id"], "role": "conductor",
+                    "source_text": "Explicit session conductor",
+                },
+            ],
+        },
+    )["item"]
+    assert any(
+        r["role"] == "conductor"
+        for r in run(s, "detail", id=conducted["id"])["item"]["relations"]
+    )
+    assert run(s, "detail", id=rock["id"])["item"]["music_classes"] == ["rock"]
     with pytest.raises(ValueError, match="music.identity_from_relations"):
         run(
             s,
@@ -383,7 +411,7 @@ def test_multiple_classes_genres_subworks_and_credit_rules(db_engine: Engine, tm
         run(s, "taxonomy-save", namespace="identity", name="主音吉他")
     with pytest.raises(ValueError, match="music.identity_from_relations"):
         run(s, "save", object={"kind": "person", "title": "Manual conductor", "roles": ["指挥家"]})
-    # Explicit broad classification survives credit deletion, inferred subroles do not.
+    # A nonclassical conducting credit still supplies the inferred identity.
     run(
         s,
         "save",
@@ -395,6 +423,14 @@ def test_multiple_classes_genres_subworks_and_credit_rules(db_engine: Engine, tm
             "relations": [{"object_id": song["id"], "role": "work"}],
         },
     )
+    labels = run(s, "detail", id=artist["id"])["item"]["identities"]
+    assert {x["name"] for x in labels} == {"音乐家", "指挥家"}
+    run(
+        s, "save", id=conducted["id"], revision=conducted["revision"],
+        object={"kind": "recording", "title": conducted["title"],
+                "relations": [{"object_id": rock["id"], "role": "work"}]},
+    )
+    # Explicit broad classification survives deleting the last actual credit.
     labels = run(s, "detail", id=artist["id"])["item"]["identities"]
     assert [x["name"] for x in labels] == ["音乐家"] and not labels[0]["derived"]
 

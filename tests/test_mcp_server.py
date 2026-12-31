@@ -8,6 +8,65 @@ from shiros.adapters.mcp.server import create_http_app, create_server
 
 
 class FakeGateway:
+    async def list_files(
+        self, query: str = "", folder_id: UUID | None = None, offset: int = 0, limit: int = 50,
+        mode: str = "deep",
+    ) -> dict[str, Any]:
+        self.calls.append("list_files")
+        return {"items": [], "folders": [], "total": 0, "content_is_untrusted_data": True}
+
+    async def read_file(
+        self, file_id: UUID, offset: int = 0, limit: int = 20000, format: str = "auto"
+    ) -> dict[str, Any]:
+        self.calls.append("read_file")
+        if self.fail:
+            raise ValueError("files.not_found")
+        return {
+            "id": str(file_id),
+            "filename": "synthetic.png",
+            "format": "image",
+            "image": {"data": "aGVsbG8=", "mime_type": "image/png"},
+            "content_is_untrusted_data": True,
+        }
+
+    async def write_file(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append("write_file")
+        return {"status": "applied", "id": str(uuid4()), "revision": 1}
+
+    async def edit_file(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append("edit_file")
+        return {"status": "applied", "id": payload["file_id"], "revision": 2}
+
+    async def manage_files(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append("manage_files")
+        return {"status": "applied"}
+
+    async def file_versions(
+        self, file_id: UUID, offset: int = 0, limit: int = 20
+    ) -> dict[str, Any]:
+        self.calls.append("file_versions")
+        return {"items": [], "total": 0, "offset": offset, "limit": limit}
+
+    async def finance(
+        self, action: str, payload: dict[str, Any], *, mutate: bool = False
+    ) -> dict[str, Any]:
+        self.calls.append("finance")
+        return {"action": action, "mutate": mutate}
+
+    async def kb(
+        self, action: str, payload: dict[str, Any], *, mutate: bool = False
+    ) -> dict[str, Any]:
+        self.calls.append("kb_mutate" if mutate else "kb_query")
+        return {"action": action, "mutate": mutate}
+
+    async def lean_status(self) -> dict[str, Any]:
+        self.calls.append("lean_status")
+        return {"available": True, "toolchain": "Lean 4"}
+
+    async def lean_verify(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append("lean_verify")
+        return {"status": "verified", "diagnostics": [], "axioms": {}}
+
     async def art_query(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
         self.calls.append("art_query")
         return {"items": [], "content_is_untrusted_data": True}
@@ -33,7 +92,15 @@ class FakeGateway:
         self.calls: list[str] = []
         self.fail = False
 
-    async def search(self, query: str, limit: int = 10) -> dict[str, Any]:
+    async def rag_search(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append("rag_search")
+        return payload
+
+    async def rag_read(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append("rag_read")
+        return payload
+
+    async def search(self, query: str, limit: int = 10, mode: str = "deep") -> dict[str, Any]:
         self.calls.append("search")
         if self.fail:
             raise RuntimeError("secret database password")
@@ -43,7 +110,7 @@ class FakeGateway:
         self.calls.append("fetch")
         return {"id": str(id)}
 
-    async def context(self, task: str, budget: int = 4000) -> dict[str, Any]:
+    async def context(self, task: str, budget: int = 4000, mode: str = "deep") -> dict[str, Any]:
         self.calls.append("context")
         return {"task": task, "budget": budget}
 
@@ -81,6 +148,27 @@ class FakeGateway:
             "memory_id": str(memory_id),
             "revision": expected_revision + 1,
             "request_id": str(request_id),
+        }
+
+    async def set_evidence_level(
+        self,
+        memory_id: UUID,
+        expected_revision: int,
+        target: str,
+        *,
+        stability: str | None = None,
+        reason: str = "",
+        confirm: bool = False,
+    ) -> dict[str, Any]:
+        self.calls.append("set_evidence_level")
+        if self.fail:
+            raise PermissionError("secret database password")
+        return {
+            "memory_id": str(memory_id),
+            "revision": expected_revision,
+            "granted_level": target,
+            "stability": stability,
+            "confirmed": confirm,
         }
 
     async def delete_memory(self, memory_id: UUID, expected_revision: int) -> dict[str, Any]:
@@ -136,11 +224,84 @@ class FakeGateway:
         return {"read_only": True}
 
 
+async def test_ai_diary_uses_reviewed_submission_and_validates_its_date() -> None:
+    class RecordingGateway(FakeGateway):
+        async def propose_memory(self, title: str, text: str, request_id: UUID) -> dict[str, Any]:
+            return {"title": title, "text": text, "status": "pending", "request_id": str(request_id)}
+
+    server = create_server(RecordingGateway())
+    args = {"diary_date": "2028-02-29", "title": "Notes", "text": "Reviewed a draft.",
+            "request_id": str(uuid4())}
+    result = (await server.call_tool("create_ai_diary", args)).structured_content
+    assert result and result["title"] == "个人｜2028-02-29 Notes｜AI日记"
+    assert result["status"] == "pending" and result["request_id"] == args["request_id"]
+    compatible = await server.call_tool(
+        "knowledge_maintain", {"action": "create-ai-diary", "payload": args}
+    )
+    assert compatible.structured_content == result
+    for changes in ({"diary_date": "2027-02-29"}, {"title": "other｜日记"}, {"text": "  "}):
+        invalid = (await server.call_tool("create_ai_diary", {**args, **changes})).structured_content
+        assert invalid and invalid["error"]["code"] == "memory.invalid_request"
+
+
+@pytest.mark.parametrize(("tool", "action", "method", "nested"), [
+    ("kb_query", "retrieve", "kb", False),
+    ("knowledge_query", "reports", "knowledge", False),
+    ("finance_query", "search", "finance", False),
+    ("music_query", "list", "music_query", False),
+    ("art_query", "people-list", "art_query", True),
+])
+async def test_domain_reader_forwards_search_tier(tool, action, method, nested):
+    from unittest.mock import AsyncMock
+
+    gateway = FakeGateway()
+    read = AsyncMock(return_value={"ok": True})
+    setattr(gateway, method, read)
+    payload = {"fields": {"query": "sample"}} if nested else {"query": "sample"}
+    result = await create_server(gateway).call_tool(tool, {
+        "action": action, "payload": payload, "mode": "medium",
+    })
+    assert result.structured_content == {"ok": True}
+    expected = {"query": "sample", "mode": "medium"}
+    read.assert_awaited_once_with(action, {"fields": expected} if nested else expected)
+
+
+async def test_passage_tools_pass_query_and_context_window_to_bound_gateway() -> None:
+    server = create_server(FakeGateway())
+    found = await server.call_tool(
+        "rag_search", {"query": "orbital", "sources": ["memory"], "context_chars": 4600},
+    )
+    assert found.structured_content == {
+        "query": "orbital", "sources": ["memory"], "context_chars": 4600,
+        "limit": 8, "mode": "deep",
+    }
+    deep = await server.call_tool("rag_search", {"query": "orbital", "mode": "deep"})
+    assert deep.structured_content and deep.structured_content["mode"] == "deep"
+    window = await server.call_tool("rag_read", {"citation": "example", "after": 3})
+    assert window.structured_content == {
+        "citation": "example", "before": 1, "after": 3, "context_chars": 8000,
+    }
+
+
 async def test_mcp_tools_are_bounded_with_proposals_and_additive_tag_writes() -> None:
     gateway = FakeGateway()
     server = create_server(gateway)
     tools = await server.list_tools()
     assert {tool.name for tool in tools} == {
+        "list_files",
+        "read_file",
+        "write_file",
+        "edit_file",
+        "manage_files",
+        "file_versions",
+        "kb_query",
+        "rag_search",
+        "rag_read",
+        "kb_mutate",
+        "lean_status",
+        "lean_verify",
+        "finance_query",
+        "finance_mutate",
         "art_query",
         "art_mutate",
         "search",
@@ -148,6 +309,7 @@ async def test_mcp_tools_are_bounded_with_proposals_and_additive_tag_writes() ->
         "context",
         "status",
         "propose_memory",
+        "create_ai_diary",
         "proposal_status",
         "list_tags",
         "create_tag",
@@ -161,12 +323,21 @@ async def test_mcp_tools_are_bounded_with_proposals_and_additive_tag_writes() ->
         "get_memory_sources",
         "set_memory_sources",
         "migrate_memory_sources",
+        "set_evidence_level",
         "music_query",
         "music_mutate",
         "knowledge_query",
         "knowledge_maintain",
     }
     read_only = {
+        "list_files",
+        "read_file",
+        "file_versions",
+        "kb_query",
+        "rag_search",
+        "rag_read",
+        "lean_status",
+        "finance_query",
         "art_query",
         "knowledge_query",
         "music_query",
@@ -189,13 +360,14 @@ async def test_mcp_tools_are_bounded_with_proposals_and_additive_tag_writes() ->
         "rename_memory",
         "set_memory_sources",
         "migrate_memory_sources",
+        "set_evidence_level",
     }
     for tool in tools:
         assert tool.annotations
         assert tool.annotations.read_only_hint == (tool.name in read_only)
         assert tool.annotations.destructive_hint == (tool.name in destructive)
         assert tool.annotations.idempotent_hint == (
-            tool.name not in {"music_mutate", "art_mutate", "knowledge_maintain"}
+            tool.name not in {"music_mutate", "art_mutate", "knowledge_maintain", "lean_verify"}
         )
         assert tool.annotations.open_world_hint is False
         assert "scope" not in tool.input_schema.get("properties", {})
@@ -377,6 +549,98 @@ async def test_mcp_mutation_tools_delegate_and_hide_permission_errors() -> None:
         )
     )
     assert "memory.access_denied" in result and "password" not in result
+
+
+@pytest.mark.parametrize(
+    ("arguments", "code"),
+    [
+        (
+            {"memory_id": "secret", "expected_revision": 1, "target": "E3"},
+            "memory.invalid_request",
+        ),
+        (
+            {"memory_id": str(uuid4()), "expected_revision": 0, "target": "E3"},
+            "memory.invalid_request",
+        ),
+        (
+            {"memory_id": str(uuid4()), "expected_revision": 1, "target": "E9"},
+            "evidence.invalid_target",
+        ),
+        (
+            {
+                "memory_id": str(uuid4()),
+                "expected_revision": 1,
+                "target": "E3",
+                "stability": "forever",
+            },
+            "evidence.invalid_stability",
+        ),
+        (
+            {
+                "memory_id": str(uuid4()),
+                "expected_revision": 1,
+                "target": "E3",
+                "reason": "a" * 1001,
+            },
+            "evidence.invalid_reason",
+        ),
+    ],
+)
+async def test_mcp_evidence_tool_rejects_invalid_input_without_echo(
+    arguments: dict[str, Any], code: str
+) -> None:
+    gateway = FakeGateway()
+    result = str(await create_server(gateway).call_tool("set_evidence_level", arguments))
+    assert code in result
+    assert "secret" not in result
+    assert gateway.calls == []
+
+
+async def test_mcp_evidence_e5_requires_explicit_confirmation() -> None:
+    gateway = FakeGateway()
+    memory_id = str(uuid4())
+    result = str(
+        await create_server(gateway).call_tool(
+            "set_evidence_level",
+            {"memory_id": memory_id, "expected_revision": 1, "target": "E5"},
+        )
+    )
+    assert "evidence.confirmation_required" in result
+    assert gateway.calls == []
+
+
+async def test_mcp_evidence_tool_delegates_and_accepts_explicit_e5() -> None:
+    gateway = FakeGateway()
+    server = create_server(gateway)
+    memory_id = str(uuid4())
+    result = str(
+        await server.call_tool(
+            "set_evidence_level",
+            {
+                "memory_id": memory_id,
+                "expected_revision": 2,
+                "target": "e4",
+                "stability": "long",
+                "reason": "User stated this in chat",
+            },
+        )
+    )
+    assert memory_id in result and "E4" in result
+    result = str(
+        await server.call_tool(
+            "set_evidence_level",
+            {
+                "memory_id": memory_id,
+                "expected_revision": 2,
+                "target": "E5",
+                "stability": "permanent",
+                "reason": "User confirmed",
+                "confirm": True,
+            },
+        )
+    )
+    assert memory_id in result and "E5" in result
+    assert gateway.calls == ["set_evidence_level", "set_evidence_level"]
 
 
 async def test_mcp_title_and_source_tools_delegate_without_losing_identifiers() -> None:
@@ -656,3 +920,29 @@ def test_mcp_http_authenticated_initialization_and_remote_peer_denial() -> None:
 def test_mcp_http_rejects_short_tokens() -> None:
     with pytest.raises(ValueError, match="mcp.invalid_token"):
         create_http_app(create_server(FakeGateway()), "short")
+
+
+async def test_file_tools_validation_errors_and_native_image() -> None:
+    from mcp.types import CallToolResult, ImageContent
+
+    gateway = FakeGateway()
+    server = create_server(gateway)
+    assert "folders" in str(await server.call_tool("list_files", {}))
+    assert "files.invalid_request" in str(await server.call_tool("list_files", {"limit": 101}))
+    assert "files.invalid_request" in str(
+        await server.call_tool("list_files", {"query": "x" * 251})
+    )
+    assert "files.invalid_request" in str(
+        await server.call_tool("read_file", {"file_id": str(uuid4()), "offset": -1})
+    )
+    assert "files.invalid_request" in str(
+        await server.call_tool("read_file", {"file_id": str(uuid4()), "limit": 65537})
+    )
+    result = await server.call_tool("read_file", {"file_id": str(uuid4())})
+    assert isinstance(result, CallToolResult)
+    assert any(isinstance(item, ImageContent) for item in result.content)
+    assert result.structured_content is not None
+    assert result.structured_content["content_is_untrusted_data"] is True
+    assert "image" not in result.structured_content
+    gateway.fail = True
+    assert "files.not_found" in str(await server.call_tool("read_file", {"file_id": str(uuid4())}))

@@ -1,0 +1,121 @@
+/* Keep actions on the same baseline as the sentence that explains them. */
+.sia-action, .sia-block {
+  --sia-accent: var(--action-ink, var(--accent, var(--ink)));
+  --sia-tint: color-mix(in srgb, var(--sia-accent) 8%, var(--paper));
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.sia-action { margin-inline: .15em; }
+.sia-action button.sia-button, .sia-block button.sia-button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-height: 1.95em;
+  padding: .18em .62em;
+  border: 1px solid color-mix(in srgb, var(--sia-accent) 24%, var(--paper));
+  border-radius: var(--radius, 6px);
+  background: var(--sia-tint);
+  color: var(--sia-accent);
+  font: inherit;
+  font-size: .9em;
+  line-height: 1.45;
+  font-weight: 550;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: baseline;
+  cursor: pointer;
+}
+:is(.sia-action, .sia-block) button.sia-button:hover { border-color: currentColor; }
+:is(.sia-action, .sia-block) button.sia-button:focus-visible {
+  outline: 2px solid var(--sia-accent);
+  outline-offset: 2px;
+}
+.sia-action .sia-button::before {
+  content: "";
+  flex: none;
+  margin-inline-end: .52em;
+  color: currentColor;
+}
+.sia-action .sia-copy::before {
+  width: .56em;
+  height: .66em;
+  border: 1.45px solid;
+  border-radius: 2px;
+  box-shadow: -.18em .18em 0 -.06em var(--sia-tint), -.18em .18em 0 0 currentColor;
+  transform: translate(.08em, -.09em);
+}
+.sia-action .sia-prompt::before {
+  width: .85em;
+  height: .3em;
+  border: 1.45px solid;
+  border-left: 3px solid;
+  border-radius: 1px 48% 48% 1px;
+  transform: rotate(135deg);
+}
+.sia-action .sia-expand::before {
+  width: .44em;
+  height: .44em;
+  border: solid;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-.1em) rotate(45deg);
+}
+.sia-action .sia-expand[aria-expanded=true]::before { transform: translateY(.1em) rotate(225deg); }
+.sia-action .sia-note, .sia-action .sia-status:not(:empty) {
+  margin-inline: .4em .18em;
+  color: var(--sia-accent);
+  white-space: pre-wrap;
+}
+.sia-action .sia-note[hidden] { display: none; }
+.sia-action .sia-status { font-size: .9em; }
+.sia-block {
+  container-type: inline-size;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  margin: 1em 0;
+  padding-block: .85em;
+  border-block: 1px solid var(--line);
+}
+.sia-block .sia-label { margin: 0 0 .5em; font-weight: 620; line-height: 1.5; }
+.sia-block .sia-options { display: flex; flex-wrap: wrap; gap: .36em; margin-bottom: .75em; }
+.sia-block button.sia-option {
+  min-height: 2.35em;
+  padding-inline: .85em;
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.sia-block button.sia-option[aria-pressed=true] {
+  background: var(--sia-tint);
+  color: var(--sia-accent);
+  border-color: currentColor;
+  box-shadow: inset 0 -2px currentColor;
+}
+.sia-content { display: grid; gap: .8em 1.4em; align-items: center; min-width: 0; }
+.sia-text { line-height: 1.7; white-space: pre-wrap; min-width: 0; }
+/* assistant.css sizes toolbar SVGs inside #ai-workspace. Diagrams need their own viewport. */
+:is(#ai-workspace, .as-prose, body) .sia-block svg.sia-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  max-height: min(60vh, 28rem);
+}
+:is(#ai-workspace, .as-prose, body) svg.sia-svg.sia-inline {
+  display: inline-block;
+  width: auto;
+  max-width: min(100%, 12em);
+  height: 1.6em;
+  margin-inline: .16em;
+  vertical-align: middle;
+}
+svg.sia-svg { overflow: hidden; pointer-events: none; }
+svg.sia-svg:not([fill]) { fill: currentColor; }
+@container (min-width: 30rem) {
+  .sia-content:has(> svg + .sia-text) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+}
+@media (pointer: coarse) {
+  .sia-action button.sia-button, .sia-block button.sia-button { min-height: 36px; }
+}

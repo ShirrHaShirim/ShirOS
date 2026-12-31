@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="black">
+  <defs>
+    <ellipse id="lens" rx="52" ry="21" />
+    <g id="rose">
+      <use href="#lens"/><use href="#lens" transform="rotate(15)"/>
+      <use href="#lens" transform="rotate(30)"/><use href="#lens" transform="rotate(45)"/>
+      <use href="#lens" transform="rotate(60)"/><use href="#lens" transform="rotate(75)"/>
+    </g>
+  </defs>
+  <g transform="translate(60 60)" stroke-width=".85">
+    <circle r="59"/><circle r="56" stroke-dasharray="1 2"/>
+    <use href="#rose"/><use href="#rose" transform="rotate(90)"/>
+    <circle r="18"/><circle r="13"/>
+    <path d="M0 -12V12M-12 0H12M-9 -9L9 9M-9 9L9 -9"/>
+  </g>
+</svg>

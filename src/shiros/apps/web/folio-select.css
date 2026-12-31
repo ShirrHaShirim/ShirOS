@@ -1,0 +1,456 @@
+/* Theme-tailored select controls and dropdown menus across all 5 ShirOS editions. */
+select[hidden], .review-mode-picker[hidden] { display:none !important }
+
+:where(select, .review-mode-picker) {
+  box-sizing:border-box;
+  min-inline-size:0;
+  max-inline-size:100%;
+  color:var(--ink,#1f2531);
+  border:1px solid var(--line,#dadbd9);
+  border-radius:8px;
+  background-color:var(--paper,#fffefa);
+  padding:7px 10px;
+  font:inherit;
+  transition:border-color .15s ease, background-color .15s ease, box-shadow .16s ease, color .15s ease;
+}
+select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not(#ai-model) {
+  --folio-arrow:color-mix(in srgb, var(--ink,#1f2531) 62%, transparent);
+  -webkit-appearance:none !important;
+  appearance:none !important;
+  padding-inline-end:28px !important;
+  background-image:
+    linear-gradient(45deg, transparent 47%, var(--folio-arrow) 49% 69%, transparent 71%),
+    linear-gradient(135deg, transparent 30%, var(--folio-arrow) 32% 52%, transparent 54%) !important;
+  background-position:right 14px center, right 10px center !important;
+  background-size:5px 6px !important;
+  background-repeat:no-repeat !important;
+  text-overflow:ellipsis;
+  cursor:pointer;
+}
+select:not([multiple]):dir(rtl):not(#ai-model) {
+  background-position:left 10px center, left 14px center !important;
+}
+:is(select, .review-mode-picker):not(:disabled):hover {
+  --folio-arrow:var(--action-ink,var(--accent,#264acc));
+  border-color:color-mix(in srgb, var(--ink,#1f2531) 28%, var(--line,#dadbd9));
+}
+:is(select, .review-mode-picker):focus-visible {
+  --folio-arrow:var(--action-ink,var(--accent,#264acc));
+  outline:2px solid color-mix(in srgb, var(--action-ink,var(--accent,#264acc)) 56%, transparent);
+  outline-offset:2px;
+}
+/* Open state uses clean theme-matched surface & border instead of a floating double ring. */
+:is(select, .review-mode-picker)[aria-expanded=true] {
+  --folio-arrow:var(--action-ink,var(--accent,#264acc));
+  border-color:var(--action-ink,var(--accent,#264acc));
+  background-color:var(--paper,#fffefa);
+  outline:none;
+}
+:is(select, .review-mode-picker)[aria-expanded=true]:focus-visible {
+  outline:none;
+}
+.review-mode-picker .review-mode-picker-chevron {
+  transition:transform .18s ease, opacity .15s ease, color .15s ease;
+}
+.review-mode-picker[aria-expanded=true] .review-mode-picker-chevron {
+  transform:translateY(1px) rotate(225deg);
+  opacity:1;
+  color:var(--action-ink,var(--accent,#264acc));
+}
+:is(select, .review-mode-picker):disabled { cursor:not-allowed; opacity:.58 }
+
+/* Per-theme open trigger signatures */
+html[data-theme-style=cyanotype] :is(select, .review-mode-picker):not(#ai-model) {
+  border-radius:4px;
+}
+html[data-theme-style=cyanotype] :is(select, .review-mode-picker):not(#ai-model)[aria-expanded=true] {
+  box-shadow:2px 2px 0 var(--accent-soft);
+}
+html[data-theme-style=studio] :is(select, .review-mode-picker):not(#ai-model) {
+  border-radius:3px;
+}
+html[data-theme-style=studio] :is(select, .review-mode-picker):not(#ai-model)[aria-expanded=true] {
+  border-width:1.5px;
+  border-color:var(--press-edge, var(--ink));
+  box-shadow:2px 2px 0 var(--action-ink, var(--accent));
+}
+html[data-theme-style=neumorphic] :is(select, .review-mode-picker):not(#ai-model) {
+  border-radius:10px;
+}
+html[data-theme-style=neumorphic] :is(select, .review-mode-picker):not(#ai-model)[aria-expanded=true] {
+  background-color:var(--canvas);
+  border-color:var(--seam, transparent);
+  box-shadow:var(--well, var(--neu-inset));
+}
+
+select:is([multiple], [size]:not([size="1"], [size="0"])) {
+  padding:4px;
+  scrollbar-width:thin;
+}
+select:is([multiple], [size]:not([size="1"], [size="0"])) option {
+  padding:6px 9px;
+  border-radius:5px;
+  color:var(--ink,#1f2531);
+  background:var(--paper,#fffefa);
+}
+select:is([multiple], [size]:not([size="1"], [size="0"])) option:checked {
+  background:var(--accent-soft,#e8eeff) linear-gradient(var(--accent-soft,#e8eeff) 0 100%);
+  color:var(--accent,#264acc);
+}
+
+@keyframes folio-popover-in {
+  from { opacity:0; transform:translateY(-4px) scale(.988); }
+  to { opacity:1; transform:translateY(0) scale(1); }
+}
+@keyframes folio-popover-in-up {
+  from { opacity:0; transform:translateY(4px) scale(.988); }
+  to { opacity:1; transform:translateY(0) scale(1); }
+}
+
+/* ==========================================================================
+   Shared Dropdown Menu Base (covers .folio-menu, .review-mode-menu,
+   .film-menu, .lit-popup, #music-sort-menu, .kb-popover-menu, .file-context-menu)
+   ========================================================================== */
+.folio-menu,
+.review-mode-menu[role=listbox],
+.film-menu[popover],
+.lit-popup[popover],
+#music-sort-menu.music-sort-popover,
+.kb-popover-menu,
+.sl-studio .sl-actions,
+.file-context-menu,
+#files-view #files-tools-panel {
+  --list-ink:var(--ink,#1f2531);
+  --list-paper:var(--paper,#fffefa);
+  --list-accent:var(--action-ink,var(--accent,#264acc));
+  --list-line:color-mix(in srgb, var(--list-ink) 14%, var(--list-paper));
+  --list-hover:color-mix(in srgb, var(--list-ink) 5.5%, transparent);
+  --list-selected:color-mix(in srgb, var(--list-accent) 9%, var(--list-paper));
+  --list-radius:10px;
+  --list-item-radius:7px;
+  color:var(--list-ink);
+  background:var(--list-paper);
+  border:1px solid var(--list-line);
+  border-radius:var(--list-radius);
+  box-shadow:0 10px 28px rgb(15 23 42 / 11%), 0 2px 6px rgb(15 23 42 / 5%);
+  animation:folio-popover-in .14s cubic-bezier(.2,.8,.2,1);
+}
+:is(.folio-menu, .review-mode-menu[role=listbox])[data-placement=above] {
+  animation-name:folio-popover-in-up;
+}
+
+.folio-menu,
+.review-mode-menu[role=listbox] {
+  position:fixed;
+  inset:auto;
+  margin:0;
+  padding:6px;
+  box-sizing:border-box;
+  font:400 13px/1.45 var(--ui-font,'Segoe UI','Microsoft YaHei',sans-serif);
+  letter-spacing:normal;
+  text-align:start;
+  text-transform:none;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:color-mix(in srgb,var(--list-ink) 28%,transparent) transparent;
+  z-index:11000;
+}
+.folio-menu {
+  width:max-content;
+  white-space:normal;
+  user-select:none;
+}
+.folio-option-group {
+  margin:4px 6px 2px;
+  padding:5px 4px 4px;
+  font-size:11.5px;
+  font-weight:600;
+  letter-spacing:.03em;
+  color:var(--muted,#657084);
+  overflow-wrap:anywhere;
+}
+.folio-option + .folio-option-group {
+  border-top:1px solid var(--list-line);
+  padding-top:9px;
+}
+
+.folio-option,
+.review-mode-menu[role=listbox] .review-mode-option {
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  box-sizing:border-box;
+  min-height:36px;
+  margin:0;
+  border-radius:var(--list-item-radius);
+  padding:7px 11px;
+  color:var(--list-ink);
+  font:inherit;
+  overflow-wrap:anywhere;
+  white-space:normal;
+  cursor:pointer;
+  transition:background-color .12s ease, color .12s ease, box-shadow .14s ease;
+}
+.folio-option + .folio-option,
+.review-mode-menu[role=listbox] .review-mode-option + .review-mode-option {
+  margin-top:2px;
+}
+
+/* Crisp geometric checkmark for .folio-option (replaces lopsided border tick) */
+.folio-option::after {
+  content:"";
+  flex:none;
+  width:12px;
+  height:10px;
+  background:currentColor;
+  clip-path:polygon(14% 52%, 0% 66%, 38% 100%, 100% 22%, 86% 10%, 38% 72%);
+  opacity:0;
+  transform:scale(.75);
+  transition:opacity .12s ease, transform .14s ease;
+}
+.folio-option[aria-selected=true]::after {
+  opacity:1;
+  transform:scale(1);
+}
+.review-mode-menu[role=listbox] .review-mode-option-check {
+  color:var(--list-accent);
+  font-size:13px;
+  font-weight:600;
+}
+
+/* Clean Flat-baseline option states: NO clunky box-inside-box border */
+:is(.folio-menu, .review-mode-menu)[role=listbox] [role=option][data-active=true]:not([aria-disabled=true]),
+:is(.folio-menu, .review-mode-menu)[role=listbox] [role=option]:hover:not([aria-disabled=true]) {
+  background:var(--list-hover);
+  box-shadow:none;
+}
+:is(.folio-menu, .review-mode-menu)[role=listbox] [role=option][aria-selected=true] {
+  color:var(--list-accent);
+  background:var(--list-selected);
+  font-weight:600;
+  box-shadow:none;
+}
+:is(.folio-menu, .review-mode-menu)[role=listbox] [role=option][aria-selected=true][data-active=true]:not([aria-disabled=true]) {
+  background:color-mix(in srgb, var(--list-accent) 13%, var(--list-paper));
+  box-shadow:none;
+}
+:is(.folio-menu, .review-mode-menu)[role=listbox] [role=option][aria-disabled=true] {
+  cursor:not-allowed;
+  color:var(--muted,#657084);
+  opacity:.58;
+}
+
+/* Dark mode shared elevation & contrast */
+html[data-color-mode=dark] :is(
+  .folio-menu, .review-mode-menu[role=listbox],
+  .film-menu[popover], .lit-popup[popover],
+  #music-sort-menu.music-sort-popover, .kb-popover-menu, .sl-studio .sl-actions,
+  .file-context-menu, #files-view #files-tools-panel
+) {
+  --list-line:color-mix(in srgb, var(--list-ink) 16%, var(--list-paper));
+  --list-hover:color-mix(in srgb, var(--list-ink) 8%, transparent);
+  --list-selected:color-mix(in srgb, var(--list-accent) 14%, var(--list-paper));
+  box-shadow:0 16px 42px rgb(0 0 0 / 50%), 0 2px 8px rgb(0 0 0 / 28%), inset 0 1px 0 rgb(255 255 255 / 5%);
+}
+
+/* ==========================================================================
+   1. 藏书票 (folio — Archival Bookplate)
+   ========================================================================== */
+html[data-theme-style=folio] :is(
+  .folio-menu, .review-mode-menu[role=listbox],
+  .film-menu[popover], .lit-popup[popover],
+  #music-sort-menu.music-sort-popover, .kb-popover-menu, .sl-studio .sl-actions,
+  .file-context-menu, #files-view #files-tools-panel
+) {
+  --list-radius:3px 3px 10px 10px;
+  --list-item-radius:5px;
+  --list-selected:color-mix(in srgb, var(--list-accent) 7.5%, var(--list-paper));
+  border:1px solid color-mix(in srgb, var(--list-ink) 16%, var(--list-paper));
+  border-top:2px solid var(--list-accent);
+  border-radius:3px 3px 10px 10px;
+  box-shadow:0 3px 0 var(--canvas), 0 4px 0 var(--line), 0 16px 34px rgb(20 33 61 / 12%);
+}
+html[data-theme-style=folio] :is(.folio-menu, .review-mode-menu[role=listbox])[data-placement=above] {
+  border-top:1px solid color-mix(in srgb, var(--list-ink) 16%, var(--list-paper));
+  border-bottom:2px solid var(--list-accent);
+  border-radius:10px 10px 3px 3px;
+}
+html[data-theme-style=folio][data-color-mode=dark] :is(
+  .folio-menu, .review-mode-menu[role=listbox],
+  .film-menu[popover], .lit-popup[popover],
+  #music-sort-menu.music-sort-popover, .kb-popover-menu, .sl-studio .sl-actions,
+  .file-context-menu, #files-view #files-tools-panel
+) {
+  box-shadow:0 3px 0 var(--canvas), 0 4px 0 var(--line), 0 18px 42px rgb(0 0 0 / 52%);
+}
+html[data-theme-style=folio] :is(.folio-menu, .review-mode-menu)[role=listbox] [role=option][aria-selected=true] {
+  box-shadow:inset 2.5px 0 0 var(--list-accent);
+  padding-inline-start:13px;
+}
+html[data-theme-style=folio] :is(.folio-menu, .review-mode-menu)[role=listbox] [role=option][aria-selected=true][data-active=true]:not([aria-disabled=true]) {
+  background:color-mix(in srgb, var(--list-accent) 11%, var(--list-paper));
+  box-shadow:inset 2.5px 0 0 var(--list-accent);
+}
+
+/* ==========================================================================
+   2. 蓝晒 (cyanotype — Architectural Blueprint)
+   ========================================================================== */
+html[data-theme-style=cyanotype] :is(
+  .folio-menu, .review-mode-menu[role=listbox],
+  .film-menu[popover], .lit-popup[popover],
+  #music-sort-menu.music-sort-popover, .kb-popover-menu, .sl-studio .sl-actions,
+  .file-context-menu, #files-view #files-tools-panel
+) {
+  --list-radius:4px;
+  --list-item-radius:2px;
+  --list-hover:color-mix(in srgb, var(--list-accent) 9%, transparent);
+  --list-selected:color-mix(in srgb, var(--list-accent) 13%, var(--list-paper));
+  border:1px solid var(--list-accent);
+  border-radius:4px;
+  background-color:var(--list-paper);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--list-accent) 4.5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--list-accent) 4.5%, transparent) 1px, transparent 1px);
+  background-size:16px 16px;
+  box-shadow:4px 4px 0 color-mix(in srgb, var(--list-accent) 22%, transparent), 0 10px 24px rgb(6 22 72 / 10%);
+}
+html[data-theme-style=cyanotype][data-color-mode=dark] :is(
+  .folio-menu, .review-mode-menu[role=listbox],
+  .film-menu[popover], .lit-popup[popover],
+  #music-sort-menu.music-sort-popover, .kb-popover-menu, .sl-studio .sl-actions,
+  .file-context-menu, #files-view #files-tools-panel
+) {
+  box-shadow:4px 4px 0 rgb(2 8 28 / 65%), 0 12px 32px rgb(0 4 18 / 48%);
+}
+html[data-theme-style=cyanotype] .folio-option-group {
+  font-family:Consolas, monospace;
+  font-size:11px;
+  letter-spacing:.07em;
+  text-transform:uppercase;
+}
+html[data-theme-style=cyanotype] :is(.folio-menu, .review-mode-menu)[role=listbox] [role=option][aria-selected=true] {
+  box-shadow:inset 3px 0 0 var(--list-accent);
+  padding-inline-start:13px;
+}
+html[data-theme-style=cyanotype] :is(.folio-menu, .review-mode-menu)[role=listbox] [role=option][aria-selected=true][data-active=true]:not([aria-disabled=true]) {
+  background:color-mix(in srgb, var(--list-accent) 18%, var(--list-paper));
+  box-shadow:inset 3px 0 0 var(--list-accent);
+}
+
+/* ==========================================================================
+   3. 拼版 (studio — Editorial Letterpress)
+   ========================================================================== */
+html[data-theme-style=studio] :is(
+  .folio-menu, .review-mode-menu[role=listbox],
+  .film-menu[popover], .lit-popup[popover],
+  #music-sort-menu.music-sort-popover, .kb-popover-menu, .sl-studio .sl-actions,
+  .file-context-menu, #files-view #files-tools-panel
+) {
+  --list-radius:4px;
+  --list-item-radius:3px;
+  --list-hover:color-mix(in srgb, var(--list-ink) 7.5%, transparent);
+  --list-selected:color-mix(in srgb, var(--list-accent) 13%, var(--list-paper));
+  border:1.5px solid var(--press-edge, var(--list-ink));
+  border-radius:4px;
+  box-shadow:4px 4px 0 var(--press-edge, var(--list-ink));
+}
+html[data-theme-style=studio][data-color-mode=dark] :is(
+  .folio-menu, .review-mode-menu[role=listbox],
+  .film-menu[popover], .lit-popup[popover],
+  #music-sort-menu.music-sort-popover, .kb-popover-menu, .sl-studio .sl-actions,
+  .file-context-menu, #files-view #files-tools-panel
+) {
+  border-color:color-mix(in srgb, var(--list-ink) 44%, var(--list-paper));
+  box-shadow:4px 4px 0 rgb(0 0 0 / 62%);
+}
+html[data-theme-style=studio] :is(.folio-menu, .review-mode-menu)[role=listbox] [role=option][aria-selected=true] {
+  font-weight:650;
+  box-shadow:inset 3px 0 0 var(--list-accent);
+  padding-inline-start:13px;
+}
+html[data-theme-style=studio] :is(.folio-menu, .review-mode-menu)[role=listbox] [role=option][aria-selected=true][data-active=true]:not([aria-disabled=true]) {
+  background:color-mix(in srgb, var(--list-accent) 18%, var(--list-paper));
+  box-shadow:inset 3px 0 0 var(--list-accent);
+}
+
+/* ==========================================================================
+   4. 扁平 (flat — Modern Minimal Swiss Flat)
+   ========================================================================== */
+html[data-theme-style=flat] :is(
+  .folio-menu, .review-mode-menu[role=listbox],
+  .film-menu[popover], .lit-popup[popover],
+  #music-sort-menu.music-sort-popover, .kb-popover-menu, .sl-studio .sl-actions,
+  .file-context-menu, #files-view #files-tools-panel
+) {
+  --list-radius:10px;
+  --list-item-radius:7px;
+  border-radius:10px;
+}
+
+/* ==========================================================================
+   5. 新拟物 (neumorphic — Soft Tactile Relief)
+   ========================================================================== */
+html[data-theme-style=neumorphic] :is(
+  .folio-menu, .review-mode-menu[role=listbox],
+  .film-menu[popover], .lit-popup[popover],
+  #music-sort-menu.music-sort-popover, .kb-popover-menu, .sl-studio .sl-actions,
+  .file-context-menu, #files-view #files-tools-panel
+) {
+  --list-radius:16px;
+  --list-item-radius:10px;
+  padding:7px;
+  background:var(--canvas);
+  border:1px solid var(--neu-border, transparent);
+  border-radius:16px;
+  box-shadow:
+    8px 10px 24px color-mix(in srgb, var(--neu-dark) 82%, transparent),
+    -5px -5px 14px color-mix(in srgb, var(--neu-light) 78%, transparent),
+    inset 1px 1px 1px var(--neu-light);
+}
+html[data-theme-style=neumorphic] :is(.folio-menu, .review-mode-menu)[role=listbox] [role=option] {
+  border-radius:10px;
+}
+html[data-theme-style=neumorphic] :is(.folio-menu, .review-mode-menu)[role=listbox] [role=option] + [role=option] {
+  margin-top:4px;
+}
+html[data-theme-style=neumorphic] :is(.folio-menu, .review-mode-menu)[role=listbox] [role=option][data-active=true]:not([aria-disabled=true]),
+html[data-theme-style=neumorphic] :is(.folio-menu, .review-mode-menu)[role=listbox] [role=option]:hover:not([aria-disabled=true]) {
+  background:var(--paper);
+  box-shadow:var(--raised, var(--neu-small));
+}
+html[data-theme-style=neumorphic] :is(.folio-menu, .review-mode-menu)[role=listbox] [role=option][aria-selected=true],
+html[data-theme-style=neumorphic] :is(.folio-menu, .review-mode-menu)[role=listbox] [role=option][aria-selected=true][data-active=true]:not([aria-disabled=true]) {
+  color:var(--list-accent);
+  background:var(--canvas);
+  box-shadow:var(--well, var(--neu-inset));
+  font-weight:600;
+}
+html[data-theme-style=neumorphic] :is(.film-menu[popover] .film-menu-choice, .lit-popup[popover] .lit-menu-choice, #music-sort-menu .music-sort-choice):hover {
+  background:var(--paper);
+  box-shadow:var(--raised, var(--neu-small));
+}
+html[data-theme-style=neumorphic] :is(.film-menu[popover] .film-menu-choice, .lit-popup[popover] .lit-menu-choice, #music-sort-menu .music-sort-choice)[aria-checked=true] {
+  background:var(--canvas);
+  box-shadow:var(--well, var(--neu-inset));
+}
+
+@media (pointer:coarse) {
+  .folio-option, .review-mode-menu[role=listbox] .review-mode-option { min-height:44px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .folio-menu, .review-mode-menu[role=listbox], .film-menu[popover], .lit-popup[popover],
+  #music-sort-menu.music-sort-popover, .kb-popover-menu, .file-context-menu, #files-view #files-tools-panel {
+    animation:none;
+  }
+}
+@media (forced-colors:active) {
+  :is(.folio-menu, .review-mode-menu) [role=option][data-active=true] { outline:2px solid Highlight; outline-offset:-2px }
+  select:not([multiple]) { appearance:auto !important }
+}
+
+/* Chromium variants can expose an extra internal picker icon even with appearance:none. */
+select:not([multiple])::picker-icon { content:none!important;display:none!important }
+select:not([multiple])::-ms-expand {display:none}

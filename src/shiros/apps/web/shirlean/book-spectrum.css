@@ -1,0 +1,25 @@
+.sl-studio .sl-bk-page .sl-btn[aria-pressed=true]{color:var(--accent);background:var(--sl-highlight);border-color:currentColor;font-weight:600}
+.sl-sp-trace{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:6px 0 10px}
+.sl-studio .sl-sp-trace .sl-sp-step{display:grid;place-items:center;width:42px;height:43px;font:600 20px/1 var(--sl-code);border-radius:8px;color:var(--ink);background:var(--paper);border:1px solid var(--kba-rule-strong)}
+.sl-studio .sl-sp-trace .sl-sp-step[data-loop=true]{border-bottom:3px solid var(--accent)}
+.sl-studio .sl-sp-trace .sl-sp-step[data-low=true]{color:var(--accent)}
+.sl-studio .sl-sp-trace .sl-sp-step[data-clash=true]{border-color:var(--danger);color:var(--sl-bad);background:color-mix(in srgb,var(--danger) 6%,var(--paper))}
+.sl-studio .sl-sp-trace .sl-sp-step:hover{outline:1px solid currentColor}
+.sl-sp-loop{color:var(--sl-faint);margin-left:6px;font-size:13px}
+.sl-sp-count{font:14px/1.65 var(--sl-code);padding:6px 0;overflow-wrap:anywhere}
+.sl-bk-page .sl-bk-output,.sl-sp-view {overflow-wrap:anywhere}
+.sl-bk-more .sl-bk-field+.sl-bk-field{margin-top:10px}
+
+.sl-sp-plan,.sl-sp-checks{display:flex;flex-wrap:wrap;gap:8px;min-width:0;margin:10px 0}
+.sl-sp-price,.sl-sp-check{min-width:0;max-width:100%;padding:6px 11px;border:1px solid var(--kba-rule-strong);border-radius:7px;background:var(--paper);overflow-wrap:anywhere}
+.sl-sp-price{display:grid;gap:3px;text-align:center;font:13px/1.4 var(--sl-code);color:var(--sl-faint)}
+.sl-sp-price strong{font-size:16px;color:var(--ink)}
+.sl-sp-price[data-changed=true],.sl-sp-check[data-ok=true]{border-color:var(--accent)}
+.sl-sp-price[data-changed=true] strong,.sl-sp-check[data-ok=true]{color:var(--accent)}
+.sl-sp-check[data-ok=false]{border-color:var(--danger);color:var(--sl-bad)}
+.sl-sp-view .sl-bk-actions .sl-btn{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+.sl-bk-page .sl-sp-view .sl-bk-field{max-width:100%;grid-template-columns:minmax(0,1fr)}
+@container sl-book (max-width:500px) {
+  .sl-sp-price,.sl-sp-check{padding:5px 8px}
+  .sl-sp-plan,.sl-sp-checks{gap:6px}
+}

@@ -1,0 +1,100 @@
+/* Notebook-style cell navigation and run snapshots inside the existing editor. */
+#kb-view .py-studio .py-cell-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--kba-rule);
+  background: var(--kba-chrome);
+  flex: none;
+  min-width: 0;
+}
+#kb-view .py-studio .py-cell-nav {
+  min-width: 0;
+  flex: 1 1 0;
+  min-height: 28px;
+  font-size: 12px;
+  color: var(--ink);
+  text-overflow: ellipsis;
+}
+#kb-view .py-studio .py-through,
+#kb-view .py-studio .py-run-actions button {
+  flex: none;
+  min-height: 28px;
+  font-size: 12px;
+}
+#kb-view .py-studio .py-run-actions {
+  display: flex;
+  gap: 3px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+#kb-view .py-studio .py-run-actions small {
+  flex: 1 1 125px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+#kb-view .py-studio .py-run-card {
+  border: 1px solid var(--kba-rule);
+  border-radius: var(--kba-radius-ctrl);
+  background: var(--paper);
+  padding: 0 12px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+#kb-view .py-studio .py-run-card[open] { padding-bottom: 12px; }
+#kb-view .py-studio .py-run-card > summary {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 10px 0;
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+#kb-view .py-studio .py-run-card > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  margin: 0 4px 0 2px;
+}
+#kb-view .py-studio .py-run-card[open] > summary::before { transform: rotate(45deg); }
+#kb-view .py-studio .py-run-card > summary strong { flex: 1 1 112px; font-weight: 560; }
+#kb-view .py-studio .py-run-card > summary small {
+  flex: 1 1 100%;
+  padding-left: 36px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+}
+#kb-view .py-studio .py-run-card .py-stale { font-size: 12px; }
+#kb-view .py-studio .py-run-card .py-run-actions {
+  border-top: 1px solid var(--kba-rule);
+  padding-top: 6px;
+}
+#kb-view .py-studio .py-run-card > :is(.py-rich-card,.py-console-out,.py-figure-gallery) {
+  margin: 10px 0 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+#kb-view .py-studio .py-run-source summary {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 5px 0 0;
+  cursor: pointer;
+}
+#kb-view .py-studio :is(.py-cell-nav, .py-run-card summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#kb-view .py-studio .lean-info-tabs .lean-info-tab { flex: none; }
+#kb-view .py-studio .py-run-card .py-console-out { white-space: pre-wrap; overflow-wrap: anywhere; }
+@container py-workbench (max-width: 550px) {
+  #kb-view .py-studio .py-cell-toolbar { padding: 4px 8px; }
+  #kb-view .py-studio .py-run-card { padding-inline: 8px; }
+}

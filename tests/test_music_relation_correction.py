@@ -267,3 +267,323 @@ def test_retired_tracks_do_not_force_a_fake_recording_on_metadata_edit(
     )["item"]
     assert after["recording_ids"] == []
     assert after["tracks"] == []
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("include_nulls", [False, True])
+def test_release_relation_patch_preserves_missing_legacy_detail(db_engine, tmp_path, include_nulls):
+    s = service(db_engine, tmp_path)
+    label = run(s, "save", object={"kind": "organization", "title": "Synthetic label"})["item"]
+    recording = run(s, "save", object={"kind": "recording", "title": "Synthetic recording"})["item"]
+    work = run(s, "save", object={"kind": "work", "title": "Synthetic work"})["item"]
+    release = run(
+        s,
+        "save",
+        object={
+            "kind": "release",
+            "title": "Synthetic edition",
+            "personal_notes": "preserve note",
+            "relations": [
+                {"object_id": recording["id"], "role": "recording", "source_text": "keep evidence"},
+                {"object_id": label["id"], "role": "label"},
+            ],
+        },
+    )["item"]
+    with db_engine.begin() as c:
+        c.execute(
+            text(
+                "DELETE FROM music_relation_details WHERE subject_id=:s "
+                "AND object_id=:o AND role='label'"
+            ),
+            {"s": release["id"], "o": label["id"]},
+        )
+    label_edge = {"object_id": label["id"], "role": "label"}
+    if include_nulls:
+        label_edge.update(
+            {"started_on": None, "ended_on": None, "source_text": None, "performance_role": None}
+        )
+    updated = run(
+        s,
+        "save",
+        id=release["id"],
+        revision=release["revision"],
+        object={
+            "relations": [
+                {"object_id": recording["id"], "role": "recording"},
+                label_edge,
+                {"object_id": work["id"], "role": "work"},
+            ]
+        },
+    )["item"]
+    with db_engine.connect() as c:
+        exists = c.scalar(
+            text(
+                "SELECT count(*) FROM music_relation_details WHERE subject_id=:s "
+                "AND object_id=:o AND role='label'"
+            ),
+            {"s": release["id"], "o": label["id"]},
+        )
+    assert exists == 0
+    label_after = next(r for r in updated["relations"] if r["role"] == "label")
+    assert label_after["source_text"] is None and label_after["performance_role"] is None
+    rec_after = next(r for r in updated["relations"] if r["role"] == "recording")
+    assert rec_after["source_text"] == "keep evidence"
+    assert updated["personal_notes"] == "preserve note"
+    assert updated["rating"] == release["rating"] and updated["reviews"] == release["reviews"]
+
+
+@pytest.mark.integration
+def test_relation_details_omission_clear_and_unrepresentable_null_are_distinct(db_engine, tmp_path):
+    s = service(db_engine, tmp_path)
+    label = run(s, "save", object={"kind": "organization", "title": "Label details"})["item"]
+    rec = run(s, "save", object={"kind": "recording", "title": "Recording details"})["item"]
+    release = run(
+        s,
+        "save",
+        object={
+            "kind": "release",
+            "title": "Details edition",
+            "relations": [
+                {"object_id": rec["id"], "role": "recording"},
+                {"object_id": label["id"], "role": "label", "source_text": "original evidence"},
+            ],
+        },
+    )["item"]
+
+    def save(item, edge):
+        return run(
+            s,
+            "save",
+            id=item["id"],
+            revision=item["revision"],
+            object={"relations": [{"object_id": rec["id"], "role": "recording"}, edge]},
+        )["item"]
+
+    unchanged = save(release, {"object_id": label["id"], "role": "label"})
+    assert (
+        next(r for r in unchanged["relations"] if r["role"] == "label")["source_text"]
+        == "original evidence"
+    )
+    with pytest.raises(ValueError, match="music.invalid_relation_details"):
+        save(unchanged, {"object_id": label["id"], "role": "label", "source_text": None})
+    cleared = save(unchanged, {"object_id": label["id"], "role": "label", "source_text": ""})
+    assert next(r for r in cleared["relations"] if r["role"] == "label")["source_text"] == ""
+
+
+@pytest.mark.integration
+def test_track_relation_save_preserves_missing_detail_row(db_engine, tmp_path):
+    s = service(db_engine, tmp_path)
+    rec = run(s, "save", object={"kind": "recording", "title": "Track recording"})["item"]
+    person = run(s, "save", object={"kind": "person", "title": "Track artist"})["item"]
+    release = run(
+        s,
+        "save",
+        object={
+            "kind": "release",
+            "title": "Track edition",
+            "relations": [{"object_id": rec["id"], "role": "recording"}],
+            "tracks": [
+                {
+                    "title": "Track",
+                    "position": 1,
+                    "relations": [{"object_id": person["id"], "role": "performer"}],
+                }
+            ],
+        },
+    )["item"]
+    track = run(s, "detail", id=release["tracks"][0]["id"])["item"]
+    with db_engine.begin() as c:
+        c.execute(
+            text("DELETE FROM music_relation_details WHERE subject_id=:id AND object_id=:o"),
+            {"id": track["id"], "o": person["id"]},
+        )
+    updated = run(
+        s,
+        "track-save",
+        id=track["id"],
+        revision=track["revision"],
+        track={
+            "title": "Track",
+            "position": 1,
+            "relations": [
+                {
+                    "object_id": person["id"],
+                    "role": "performer",
+                    "source_text": None,
+                    "performance_role": None,
+                }
+            ],
+        },
+    )["item"]
+    assert updated["relations"][0]["source_text"] is None
+    with db_engine.connect() as c:
+        assert (
+            c.scalar(
+                text("SELECT count(*) FROM music_relation_details WHERE subject_id=:id"),
+                {"id": track["id"]},
+            )
+            == 0
+        )
+
+
+@pytest.mark.integration
+def test_missing_relation_detail_explicit_clear_or_conflict(db_engine, tmp_path):
+    s = service(db_engine, tmp_path)
+    label = run(s, "save", object={"kind": "organization", "title": "Missing detail label"})["item"]
+    rec = run(s, "save", object={"kind": "recording", "title": "Missing detail audio"})["item"]
+    release = run(
+        s,
+        "save",
+        object={
+            "kind": "release",
+            "title": "Missing detail release",
+            "relations": [
+                {"object_id": rec["id"], "role": "recording"},
+                {"object_id": label["id"], "role": "label"},
+            ],
+        },
+    )["item"]
+    with db_engine.begin() as c:
+        c.execute(
+            text("DELETE FROM music_relation_details WHERE subject_id=:id AND object_id=:label"),
+            {"id": release["id"], "label": label["id"]},
+        )
+
+    def update(edge):
+        return run(
+            s,
+            "save",
+            id=release["id"],
+            revision=release["revision"],
+            object={"relations": [{"object_id": rec["id"], "role": "recording"}, edge]},
+        )["item"]
+
+    with pytest.raises(ValueError, match="music.invalid_relation_details"):
+        update(
+            {
+                "object_id": label["id"],
+                "role": "label",
+                "source_text": None,
+                "started_on": "2001-01-01",
+            }
+        )
+    with db_engine.connect() as c:
+        assert (
+            c.scalar(
+                text(
+                    "SELECT count(*) FROM music_relation_details "
+                    "WHERE subject_id=:id AND object_id=:label"
+                ),
+                {"id": release["id"], "label": label["id"]},
+            )
+            == 0
+        )
+    result = update({"object_id": label["id"], "role": "label", "source_text": ""})
+    assert next(r for r in result["relations"] if r["role"] == "label")["source_text"] == ""
+
+
+@pytest.mark.integration
+async def test_gateway_relation_save_retains_missing_detail(db_engine, tmp_path):
+    from shiros.memory_gateway import MemoryGateway
+
+    s = service(db_engine, tmp_path)
+    label = run(s, "save", object={"kind": "organization", "title": "Gateway label"})["item"]
+    rec = run(s, "save", object={"kind": "recording", "title": "Gateway audio"})["item"]
+    work = run(s, "save", object={"kind": "work", "title": "Gateway work"})["item"]
+    release = run(
+        s,
+        "save",
+        object={
+            "kind": "release",
+            "title": "Gateway release",
+            "relations": [
+                {"object_id": rec["id"], "role": "recording"},
+                {"object_id": label["id"], "role": "label"},
+            ],
+        },
+    )["item"]
+    with db_engine.begin() as c:
+        c.execute(
+            text("DELETE FROM music_relation_details WHERE subject_id=:id AND object_id=:label"),
+            {"id": release["id"], "label": label["id"]},
+        )
+    gateway = MemoryGateway(db_engine, s.actor, s.scope, "synthetic")
+    result = await gateway.music_mutate(
+        "save",
+        {
+            "id": str(release["id"]),
+            "revision": release["revision"],
+            "object": {
+                "relations": [
+                    {"object_id": str(rec["id"]), "role": "recording"},
+                    {
+                        "object_id": str(label["id"]),
+                        "role": "label",
+                        "source_text": None,
+                        "performance_role": None,
+                    },
+                    {"object_id": str(work["id"]), "role": "work"},
+                ]
+            },
+        },
+    )
+    edge = next(r for r in result["item"]["relations"] if r["role"] == "label")
+    assert edge["source_text"] is None and edge["performance_role"] is None
+
+
+@pytest.mark.integration
+def test_recording_can_add_all_null_relation_without_losing_legacy_edges(db_engine, tmp_path):
+    s = service(db_engine, tmp_path)
+    artist = run(s, "save", object={"kind": "person", "title": "Legacy performer"})["item"]
+    oldwork = run(s, "save", object={"kind": "work", "title": "Legacy collection"})["item"]
+    newwork = run(s, "save", object={"kind": "work", "title": "New movement"})["item"]
+    rec = run(
+        s,
+        "save",
+        object={
+            "kind": "recording",
+            "title": "Legacy recording",
+            "relations": [
+                {"object_id": artist["id"], "role": "performer"},
+                {"object_id": oldwork["id"], "role": "work"},
+            ],
+        },
+    )["item"]
+    with db_engine.begin() as c:
+        c.execute(
+            text("DELETE FROM music_relation_details WHERE subject_id=:id"), {"id": rec["id"]}
+        )
+
+    def edge(item, role):
+        return {
+            "object_id": item["id"],
+            "role": role,
+            "source_text": None,
+            "performance_role": None,
+            "started_on": None,
+            "ended_on": None,
+        }
+
+    updated = run(
+        s,
+        "save",
+        id=rec["id"],
+        revision=rec["revision"],
+        object={
+            "title": "Corrected recording",
+            "relations": [edge(artist, "performer"), edge(oldwork, "work"), edge(newwork, "work")],
+        },
+    )["item"]
+    assert len(updated["relations"]) == 3
+    assert all(
+        row["source_text"] is None and row["performance_role"] is None
+        for row in updated["relations"]
+    )
+    with db_engine.connect() as c:
+        assert (
+            c.scalar(
+                text("SELECT count(*) FROM music_relation_details WHERE subject_id=:id"),
+                {"id": rec["id"]},
+            )
+            == 0
+        )

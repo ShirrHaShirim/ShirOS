@@ -6,10 +6,11 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import Connection, Engine, text
+from sqlalchemy import Connection, Engine, RowMapping, text
 
-from shiros.adapters.database.records import lock_writes, row_data
+from shiros.adapters.database.records import lock_writes, memory_row_data
 from shiros.auto_review import approve_new_candidate, review_reason
+from shiros.content_reviewer import approved_content, prepare_content
 from shiros.core.ingestion import MemoryWrite
 from shiros.core.memory import Memory
 from shiros.identity import DatabasePermissions, LocalIdentity, audit
@@ -24,6 +25,35 @@ from shiros.memory_limits import MAX_MEMORY_CHARS
 from shiros.shared_memory import build_shared_memory
 from shiros.text_processing import text_processing
 from shiros.visibility import memory_visible, visible_memory
+
+_CANDIDATE_FIELDS = (
+    "c.*, r.observed_at, r.privacy_state, r.sensitivity, s.text, s.status, s.revision, "
+    "s.actor_id AS reviewer_id, s.reason_code AS review_reason, s.proposed_title, "
+    "s.proposed_sources, s.memory_revision_id"
+)
+_CANDIDATE_FROM = (
+    " FROM memory_candidates c JOIN review_sources r ON r.id=c.source_id JOIN LATERAL "
+    "(SELECT * FROM candidate_states WHERE candidate_id=c.id ORDER BY revision DESC LIMIT 1) "
+    "s ON true WHERE c.scope_id=:scope"
+)
+# Check the latest status before inspecting a target's visibility. Most candidates are closed.
+_PENDING_FROM = (
+    _CANDIDATE_FROM + " AND CASE WHEN s.status IN ('pending','edited') "
+    "THEN (c.target_memory_id IS NULL "
+    "OR EXISTS (SELECT 1 FROM memories m WHERE m.memory_id=c.target_memory_id "
+    "AND m.scope_id=c.scope_id AND NOT EXISTS "
+    "(SELECT 1 FROM memories n WHERE n.supersedes_id=m.id OFFSET 0) AND "
+    + visible_memory() + " OFFSET 0)) ELSE false END"
+)
+
+
+def _candidate_from_row(row: RowMapping) -> MemoryCandidate:
+    return MemoryCandidate.model_validate(
+        {
+            **{key: value for key, value in row.items() if key in MemoryCandidate.model_fields},
+            "suggested_fact_level": row["fact_level"],
+        }
+    )
 
 
 class ReviewWorkflow:
@@ -65,10 +95,14 @@ class ReviewWorkflow:
         self._previews[result.id] = actor, scope, result
         return result
 
-    def preview_text(self, scope: UUID, filename: str, content: str) -> SourcePreview:
+    def preview_text(
+        self, scope: UUID, filename: str, content: str, *, title: str | None = None
+    ) -> SourcePreview:
         with self.engine.connect() as connection:
             actor = self._actor(connection, scope, "read", "review")
         result = preview_content(filename, content)
+        if title is not None:
+            result = result.model_copy(update={"title": title})
         if len(self._previews) >= 8:
             self._previews.pop(next(iter(self._previews)))
         self._previews[result.id] = actor, scope, result
@@ -77,16 +111,7 @@ class ReviewWorkflow:
     def _candidate(self, connection: Connection, scope: UUID, candidate: UUID) -> MemoryCandidate:
         row = (
             connection.execute(
-                text(
-                    "SELECT c.*, r.observed_at, r.privacy_state, r.sensitivity, "
-                    "s.text, s.status, s.revision, s.actor_id AS reviewer_id, "
-                    "s.reason_code AS review_reason, "
-                    "s.proposed_title,s.proposed_sources, "
-                    "s.memory_revision_id FROM memory_candidates c "
-                    "JOIN review_sources r ON r.id=c.source_id JOIN LATERAL "
-                    "(SELECT * FROM candidate_states WHERE candidate_id=c.id "
-                    "ORDER BY revision DESC LIMIT 1) s ON true WHERE c.id=:id AND c.scope_id=:scope"
-                ),
+                text("SELECT " + _CANDIDATE_FIELDS + _CANDIDATE_FROM + " AND c.id=:id"),
                 {"id": candidate, "scope": scope},
             )
             .mappings()
@@ -94,13 +119,7 @@ class ReviewWorkflow:
         )
         if row is None:
             raise ValueError("candidate.not_found")
-        keys = MemoryCandidate.model_fields
-        return MemoryCandidate.model_validate(
-            {
-                **{key: value for key, value in row.items() if key in keys},
-                "suggested_fact_level": row["fact_level"],
-            }
-        )
+        return _candidate_from_row(row)
 
     def _active(self, connection: Connection, candidate: MemoryCandidate) -> None:
         if candidate.target_memory_id is not None:
@@ -160,7 +179,7 @@ class ReviewWorkflow:
     @text_processing
     def stage(self, scope: UUID, preview_id: UUID) -> MemoryCandidate:
         with self.engine.begin() as connection:
-            lock_writes(connection)
+            lock_writes(connection, scope)
             actor = self._actor(connection, scope, "write", "review")
             cached = self._previews.get(preview_id)
             if cached is None or cached[:2] != (actor, scope):
@@ -168,9 +187,8 @@ class ReviewWorkflow:
             preview = cached[2]
             if not preview.privacy.persistence_allowed:
                 raise PermissionError("privacy.persistence_denied")
-            service = build_shared_memory(self.engine, DatabasePermissions(connection)).memory
-            safe, sensitivity = service.sanitize(preview.normalized_text)
-            title, _ = service.sanitize(preview.title)
+            safe, sensitivity = prepare_content(preview.normalized_text)
+            title, _ = prepare_content(preview.title)
             if len(safe) > MAX_MEMORY_CHARS:
                 raise ValueError("intake.too_large")
             digest = content_hash(safe)
@@ -248,28 +266,31 @@ class ReviewWorkflow:
             )
             return self._candidate(connection, scope, candidate_id)
 
+    def queue_count(self, connection: Connection, actor: UUID, scope: UUID) -> int:
+        if not DatabasePermissions(connection).has(actor, scope, "review"):
+            return 0
+        return connection.execute(
+            text("SELECT count(*) FROM (SELECT 1" + _PENDING_FROM + " LIMIT 100) pending"),
+            {"scope": scope},
+        ).scalar_one()
+
     def queue(self, scope: UUID) -> list[MemoryCandidate]:
         with self.engine.connect() as connection:
-            self._actor(connection, scope, "read")
-            ids = connection.scalars(
+            actor = self._actor(connection, scope, "read")
+            if not DatabasePermissions(connection).has(actor, scope, "review"):
+                return []
+            rows = connection.execute(
                 text(
-                    "SELECT c.id FROM memory_candidates c JOIN LATERAL "
-                    "(SELECT status FROM candidate_states WHERE candidate_id=c.id "
-                    "ORDER BY revision DESC LIMIT 1) s ON true WHERE c.scope_id=:scope "
-                    "AND s.status IN ('pending','edited') AND (c.target_memory_id IS NULL "
-                    "OR EXISTS (SELECT 1 FROM memories m WHERE m.memory_id=c.target_memory_id "
-                    "AND m.scope_id=c.scope_id AND NOT EXISTS "
-                    "(SELECT 1 FROM memories n WHERE n.supersedes_id=m.id) AND "
-                    + visible_memory()
-                    + ")) ORDER BY c.created_at LIMIT 100"
+                    "SELECT " + _CANDIDATE_FIELDS + _PENDING_FROM
+                    + " ORDER BY c.created_at LIMIT 100"
                 ),
                 {"scope": scope},
-            ).all()
-            return [self._candidate(connection, scope, item) for item in ids]
+            ).mappings()
+            return [_candidate_from_row(row) for row in rows]
 
     def inspect(self, scope: UUID, candidate_id: UUID) -> dict[str, Any]:
         with self.engine.connect() as connection:
-            self._actor(connection, scope, "read")
+            self._actor(connection, scope, "read", "review")
             candidate = self._candidate(connection, scope, candidate_id)
             self._active(connection, candidate)
             source = (
@@ -291,6 +312,13 @@ class ReviewWorkflow:
                 "candidate": candidate.model_dump(mode="json"),
                 "source": dict(source),
                 "history": [dict(row) for row in history],
+                "content_review": connection.scalar(
+                    text(
+                        "SELECT decision FROM content_review_decisions "
+                        "WHERE scope_id=:s AND subject_id=:id ORDER BY created_at DESC LIMIT 1"
+                    ),
+                    {"s": scope, "id": candidate_id},
+                ),
             }
 
     def edit(
@@ -316,7 +344,7 @@ class ReviewWorkflow:
         sources: list[dict[str, Any]] | None = None,
     ) -> MemoryCandidate:
         with self.engine.begin() as connection:
-            lock_writes(connection)
+            lock_writes(connection, scope)
             actor = self._actor(connection, scope, "review", "write")
             candidate = self._candidate(connection, scope, candidate_id)
             self._active(connection, candidate)
@@ -324,9 +352,7 @@ class ReviewWorkflow:
                 raise ValueError("candidate.closed")
             clean = candidate.text
             if value is not None:
-                clean, _ = build_shared_memory(
-                    self.engine, DatabasePermissions(connection)
-                ).memory.sanitize(value)
+                clean, _ = prepare_content(value)
                 if len(clean) > MAX_MEMORY_CHARS:
                     raise ValueError("intake.too_large")
             if title is not None or sources is not None:
@@ -357,7 +383,7 @@ class ReviewWorkflow:
         self, scope: UUID, candidate_id: UUID, expected_revision: int | None = None
     ) -> Memory:
         with self.engine.begin() as connection:
-            lock_writes(connection)
+            lock_writes(connection, scope)
             actor = self._actor(connection, scope, "review", "approve", "write")
             candidate = self._candidate(connection, scope, candidate_id)
             self._active(connection, candidate)
@@ -366,7 +392,10 @@ class ReviewWorkflow:
             if candidate.status == "approved":
                 row = (
                     connection.execute(
-                        text("SELECT m.* FROM memories m WHERE m.id=:id AND " + visible_memory()),
+                        text(
+                            "SELECT m.* FROM memories m WHERE m.id=:id AND "
+                            + visible_memory(include_operational=True, include_superseded=True)
+                        ),
                         {"id": candidate.memory_revision_id},
                     )
                     .mappings()
@@ -374,7 +403,7 @@ class ReviewWorkflow:
                 )
                 if row is None:
                     raise PermissionError("source.revoked")
-                return Memory.model_validate(row_data(dict(row)))
+                return Memory.model_validate(memory_row_data(connection, dict(row)))
             if candidate.status not in ("pending", "edited"):
                 raise ValueError("candidate.closed")
             if candidate.target_memory_id is not None:
@@ -434,13 +463,24 @@ class ReviewWorkflow:
                 observed_at=source["observed_at"],
                 confidence=candidate.confidence,
                 level=candidate.suggested_fact_level,
+                stability=candidate.stability,
             )
             services = build_shared_memory(self.engine, DatabasePermissions(connection))
-            approval = services.reviews.approve(actor, actor, request)
-            memory = asyncio.run(services.memory._ingest(actor, request, approval, connection))
-            from shiros.memory_metadata import store_initial_canonical_title
+            with approved_content():
+                approval = services.reviews.approve(actor, actor, request)
+                memory = asyncio.run(services.memory._ingest(actor, request, approval, connection))
+            from shiros.operational_logs import finalize_new_memory
 
-            store_initial_canonical_title(connection, memory, source["title"])
+            cand_row = (
+                connection.execute(
+                    text("SELECT * FROM memory_candidates WHERE id=:id"), {"id": candidate.id}
+                )
+                .mappings()
+                .one()
+            )
+            memory = finalize_new_memory(
+                connection, scope, actor, memory, dict(cand_row), source["title"]
+            )
             connection.execute(
                 text(
                     "INSERT INTO review_source_links VALUES (:intake,:source) "
@@ -460,27 +500,75 @@ class ReviewWorkflow:
             audit(connection, actor, scope, candidate_id, "approve")
             return memory
 
-    def memory(self, scope: UUID, memory_id: UUID) -> Memory | None:
+    def memory(
+        self, scope: UUID, memory_id: UUID, *, preview_chars: int | None = None
+    ) -> Memory | None:
+        if preview_chars is not None and not 1 <= preview_chars <= 16000:
+            raise ValueError("request.invalid")
+        columns = (
+            "m.*"
+            if preview_chars is None
+            else (
+                "m.id,m.scope_id,m.schema_version,m.created_at,m.source_id,m.observed_at,"
+                "m.created_by,m.fact_level,m.verified,m.confidence,m.sensitivity,"
+                "m.confidentiality,m.persistence_allowed,m.reviewed_by,m.policy_version,"
+                "m.memory_id,m.entity_id,m.revision,m.supersedes_id,m.domain,m.stability,"
+                "m.superseded_by,m.disputed,left(m.text,:preview_chars) AS text"
+            )
+        )
         with self.engine.connect() as connection:
             self._actor(connection, scope, "read")
             row = (
                 connection.execute(
                     text(
-                        "SELECT m.* FROM memories m "
+                        "SELECT " + columns + " FROM memories m "
                         "WHERE m.scope_id=:scope AND m.memory_id=:id AND "
-                        + visible_memory()
+                        + visible_memory(include_operational=True, include_superseded=True)
                         + " ORDER BY m.revision DESC LIMIT 1"
                     ),
-                    {"scope": scope, "id": memory_id},
+                    {"scope": scope, "id": memory_id, "preview_chars": preview_chars},
                 )
                 .mappings()
                 .first()
             )
-            return Memory.model_validate(row_data(dict(row))) if row else None
+            return Memory.model_validate(memory_row_data(connection, dict(row))) if row else None
+
+    def memory_text(
+        self, scope: UUID, memory_id: UUID, revision: int, offset: int, limit: int = 8000
+    ) -> dict[str, Any]:
+        """A UI-only text window; retrieval and full memory reads keep their contracts."""
+        if offset < 0 or not 1 <= limit <= 16000:
+            raise ValueError("request.invalid")
+        with self.engine.connect() as connection:
+            self._actor(connection, scope, "read")
+            row = (
+                connection.execute(
+                    text(
+                        "SELECT m.revision,substring(m.text FROM :start FOR :size) AS text "
+                        "FROM memories m WHERE m.scope_id=:scope AND m.memory_id=:id AND "
+                        + visible_memory(include_operational=True, include_superseded=True)
+                        + " ORDER BY m.revision DESC LIMIT 1"
+                    ),
+                    {"scope": scope, "id": memory_id, "start": offset + 1, "size": limit + 1},
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                raise ValueError("memory.not_found")
+            if row["revision"] != revision:
+                raise ValueError("memory.revision_conflict")
+            chunk = row["text"][:limit]
+            return {
+                "text": chunk,
+                "next_offset": offset + len(chunk),
+                "has_more": len(row["text"]) > limit,
+                "revision": revision,
+            }
 
     def hide(self, scope: UUID, memory_id: UUID, hidden: bool) -> None:
         with self.engine.begin() as connection:
-            lock_writes(connection)
+            lock_writes(connection, scope)
             actor = self._actor(connection, scope, "revoke")
             if not connection.scalar(
                 text("SELECT 1 FROM memories WHERE scope_id=:scope AND memory_id=:id LIMIT 1"),
@@ -498,7 +586,7 @@ class ReviewWorkflow:
 
     def revoke(self, scope: UUID, target: UUID, kind: str = "intake_source") -> None:
         with self.engine.begin() as connection:
-            lock_writes(connection)
+            lock_writes(connection, scope)
             actor = self._actor(connection, scope, "revoke")
             table, column = {
                 "intake_source": ("review_sources", "id"),

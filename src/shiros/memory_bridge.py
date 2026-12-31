@@ -62,6 +62,7 @@ class ContextQuery(BaseModel):
     model_config = ConfigDict(extra="forbid")
     task: str = Field(min_length=1, max_length=4000)
     budget: int = Field(default=4000, ge=1, le=16000)
+    mode: Literal["light", "medium", "deep"] = "deep"
 
 
 def profile_path(client: str) -> Path:
@@ -150,10 +151,17 @@ def music_access(
     capability: str = "music_write",
 ) -> None:
     """Owner-only, scoped capability; never promotes a client to owner/reviewer."""
-    if capability not in {"music_write", "art_write"}:
+    if capability not in {
+        "music_write",
+        "art_write",
+        "file_write",
+        "finance_write",
+        "kb_write",
+        "lean_verify",
+    }:
         raise ValueError("profile.invalid_capability")
     with engine.begin() as connection:
-        lock_writes(connection)
+        lock_writes(connection, profile.scope)
         owner = identity.current(connection)
         DatabasePermissions(connection).require(owner, profile.scope, "admin")
         principal = connection.scalar(
@@ -195,11 +203,19 @@ def main() -> None:
             "access",
             "music-access",
             "art-access",
+            "file-access",
+            "finance-access",
+            "kb-access",
+            "lean-access",
         ),
     )
     parser.add_argument("--mode", choices=("reader", "proposer", "editor"))
     parser.add_argument("--music", choices=("enabled", "disabled"))
     parser.add_argument("--art", choices=("enabled", "disabled"))
+    parser.add_argument("--files", choices=("enabled", "disabled"))
+    parser.add_argument("--finance", choices=("enabled", "disabled"))
+    parser.add_argument("--kb", choices=("enabled", "disabled"))
+    parser.add_argument("--lean", choices=("enabled", "disabled"))
     parser.add_argument("--client", choices=CLIENTS, required=True)
     parser.add_argument("--scope", type=UUID)
     parser.add_argument("--transport", choices=("stdio", "http"), default="stdio")
@@ -218,6 +234,26 @@ def main() -> None:
         )
         if profile.client != args.client or len(profile.token.get_secret_value()) != 43:
             raise ValueError("profile.invalid")
+        if args.command in {"file-access", "finance-access", "kb-access", "lean-access"}:
+            mapping = {
+                "file-access": ("files", "file_write"),
+                "finance-access": ("finance", "finance_write"),
+                "kb-access": ("kb", "kb_write"),
+                "lean-access": ("lean", "lean_verify"),
+            }
+            domain, capability = mapping[args.command]
+            mode = getattr(args, domain)
+            if mode is None:
+                raise ValueError(domain + "_access.mode_required")
+            music_access(
+                engine,
+                identity,
+                profile,
+                enabled=mode == "enabled",
+                capability=capability,
+            )
+            print("Client " + domain + " access: " + mode + ".")
+            return
         if args.command == "art-access":
             if args.art is None:
                 raise ValueError("art_access.mode_required")
@@ -236,7 +272,7 @@ def main() -> None:
             if args.mode is None:
                 raise ValueError("access.mode_required")
             with engine.begin() as connection:
-                lock_writes(connection)
+                lock_writes(connection, profile.scope)
                 owner = identity.current(connection)
                 DatabasePermissions(connection).require(owner, profile.scope, "admin")
                 principal = connection.scalar(
@@ -282,7 +318,7 @@ def main() -> None:
             if len(raw) > 32768:
                 raise ValueError("request.too_large")
             query = ContextQuery.model_validate_json(raw)
-            result = asyncio.run(gateway.context(query.task, query.budget))
+            result = asyncio.run(gateway.context(query.task, query.budget, query.mode))
             print(json.dumps(result, ensure_ascii=True))
             return
         if args.command == "status":

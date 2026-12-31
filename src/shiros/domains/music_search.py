@@ -9,7 +9,7 @@ state, even when another transaction edits or imports music concurrently.
 from collections import OrderedDict, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
-from threading import RLock
+from threading import Event, RLock
 from typing import cast
 from uuid import UUID
 from weakref import WeakKeyDictionary
@@ -21,16 +21,35 @@ PATH_ROLES = frozenset(("work", "recording", "parent_work"))
 AUTHORS = frozenset(("composer", "arranger", "publisher"))
 
 
+def _stop(cancelled: Event | None) -> None:
+    """Stop a disconnected search between arms instead of finishing the CPU work."""
+    if cancelled is not None and cancelled.is_set():
+        raise InterruptedError("music.search_cancelled")
+
+
 @dataclass
 class Graph:
+    """Direct edges keyed by dense integer ids.
+
+    UUID keys made every set operation hash 128-bit values; the expansion arms
+    spend most of their time hashing and comparing them. Nodes are numbered in
+    UUID order, so a sorted integer result maps straight back to the previous
+    UUID order.
+    """
+
     version: int
-    kinds: dict[UUID, str]
-    outgoing: dict[UUID, list[tuple[UUID, str]]]
-    incoming: dict[UUID, list[tuple[UUID, str]]]
-    tracks: dict[UUID, list[UUID]]
-    releases: dict[UUID, UUID]
-    forward: dict[UUID, list[UUID]]
-    backward: dict[UUID, list[UUID]]
+    ids: list[UUID]
+    index: dict[UUID, int]
+    kinds: dict[int, str]
+    outgoing: dict[int, list[tuple[int, str]]]
+    incoming: dict[int, list[tuple[int, str]]]
+    tracks: dict[int, list[int]]
+    releases: dict[int, int]
+    forward: dict[int, list[int]]
+    backward: dict[int, list[int]]
+
+    def contains(self, identifier: UUID) -> bool:
+        return identifier in self.index
 
 
 _cache: WeakKeyDictionary[Engine, OrderedDict[UUID, Graph]] = WeakKeyDictionary()
@@ -39,7 +58,7 @@ _lock = RLock()
 
 def _graph(c: Connection, scope: UUID) -> Graph:
     version = (
-        c.scalar(text("SELECT version FROM music_search_epochs WHERE scope_id=:s"), {"s": scope})
+        c.scalar(text("SELECT sum(version) FROM music_search_epochs WHERE scope_id=:s"), {"s": scope})
         or 0
     )
     # One build per engine; at most two scope graphs, with no retained connections.
@@ -49,19 +68,19 @@ def _graph(c: Connection, scope: UUID) -> Graph:
         if graph is not None and graph.version == version:
             entries.move_to_end(scope)
             return graph
-        kinds = {
-            identifier: kind
-            for identifier, kind in cast(
-                Iterable[tuple[UUID, str]],
-                c.execute(
-                    text("SELECT id,kind FROM music_objects WHERE scope_id=:s"), {"s": scope}
-                ),
+        rows = list(
+            c.execute(
+                text("SELECT id,kind FROM music_objects WHERE scope_id=:s ORDER BY id"),
+                {"s": scope},
             )
-        }
-        outgoing: dict[UUID, list[tuple[UUID, str]]] = defaultdict(list)
-        incoming: dict[UUID, list[tuple[UUID, str]]] = defaultdict(list)
-        forward: dict[UUID, list[UUID]] = defaultdict(list)
-        backward: dict[UUID, list[UUID]] = defaultdict(list)
+        )
+        ids = [row[0] for row in rows]
+        index = {identifier: position for position, identifier in enumerate(ids)}
+        kinds = {index[identifier]: kind for identifier, kind in rows}
+        outgoing: dict[int, list[tuple[int, str]]] = defaultdict(list)
+        incoming: dict[int, list[tuple[int, str]]] = defaultdict(list)
+        forward: dict[int, list[int]] = defaultdict(list)
+        backward: dict[int, list[int]] = defaultdict(list)
         for source, target, role in cast(
             Iterable[tuple[UUID, UUID, str]],
             c.execute(
@@ -69,30 +88,36 @@ def _graph(c: Connection, scope: UUID) -> Graph:
                 {"s": scope},
             ),
         ):
-            if source not in kinds or target not in kinds:
+            a, b = index.get(source), index.get(target)
+            if a is None or b is None:
                 continue
-            outgoing[source].append((target, role))
-            incoming[target].append((source, role))
+            outgoing[a].append((b, role))
+            incoming[b].append((a, role))
             if role in PATH_ROLES or role == "parent_recording":
-                a, b = (target, source) if role == "parent_recording" else (source, target)
-                forward[a].append(b)
-                backward[b].append(a)
-        tracks: dict[UUID, list[UUID]] = defaultdict(list)
-        releases: dict[UUID, UUID] = {}
+                x, y = (b, a) if role == "parent_recording" else (a, b)
+                forward[x].append(y)
+                backward[y].append(x)
+        tracks: dict[int, list[int]] = defaultdict(list)
+        releases: dict[int, int] = {}
         for track, release in cast(
             Iterable[tuple[UUID, UUID]],
             c.execute(
                 text("SELECT id,release_id FROM music_tracks WHERE scope_id=:s"), {"s": scope}
             ),
         ):
-            if track in kinds:
-                tracks[release].append(track)
-                releases[track] = release
-                if release in kinds:
-                    forward[release].append(track)
-                    backward[track].append(release)
+            position = index.get(track)
+            release_position = index.get(release)
+            if position is None:
+                continue
+            if release_position is not None:
+                tracks[release_position].append(position)
+                releases[position] = release_position
+                forward[release_position].append(position)
+                backward[position].append(release_position)
         graph = Graph(
             version,
+            ids,
+            index,
             kinds,
             dict(outgoing),
             dict(incoming),
@@ -108,10 +133,16 @@ def _graph(c: Connection, scope: UUID) -> Graph:
         return graph
 
 
-def _walk(seeds: Iterable[UUID], edges: dict[UUID, list[UUID]]) -> set[UUID]:
+def _walk(
+    seeds: Iterable[int], edges: dict[int, list[int]], cancelled: Event | None = None
+) -> set[int]:
     seen = set(seeds)
     stack = list(seen)
+    visited = 0
     while stack:
+        visited += 1
+        if visited % 4096 == 0:
+            _stop(cancelled)
         for target in edges.get(stack.pop(), ()):
             if target not in seen:
                 seen.add(target)
@@ -119,8 +150,9 @@ def _walk(seeds: Iterable[UUID], edges: dict[UUID, list[UUID]]) -> set[UUID]:
     return seen
 
 
-def _origins(g: Graph, names: set[UUID]) -> set[UUID]:
+def _origins(g: Graph, names: set[int], cancelled: Event | None = None) -> set[int]:
     """Reverse exactly the legacy thirteen origin->target association arms."""
+    _stop(cancelled)
     result = set(names)
     incoming = [(source, role) for target in names for source, role in g.incoming.get(target, ())]
     credits = {
@@ -130,7 +162,7 @@ def _origins(g: Graph, names: set[UUID]) -> set[UUID]:
         for source, _ in g.incoming.get(target, ())
     }
 
-    def contents(targets: Iterable[UUID]) -> None:
+    def contents(targets: Iterable[int]) -> None:
         for target in targets:
             for source, role in g.incoming.get(target, ()):
                 if role != "parent_recording":
@@ -140,11 +172,19 @@ def _origins(g: Graph, names: set[UUID]) -> set[UUID]:
                     result.add(release)
 
     contents(names)
+    _stop(cancelled)
     contents(source for source in credits if g.kinds[source] in {"work", "recording"})
-    named_ancestors = _walk((i for i in names if g.kinds[i] == "work"), g.backward)
+    named_ancestors = _walk(
+        (i for i in names if g.kinds[i] == "work"), g.backward, cancelled
+    )
     result.update(named_ancestors)
+    _stop(cancelled)
     result.update(
-        _walk((s for s, role in incoming if role in AUTHORS and g.kinds[s] == "work"), g.backward)
+        _walk(
+            (s for s, role in incoming if role in AUTHORS and g.kinds[s] == "work"),
+            g.backward,
+            cancelled,
+        )
     )
     result.update(target for source in names for target, _ in g.outgoing.get(source, ()))
     for source, role in incoming:
@@ -154,16 +194,18 @@ def _origins(g: Graph, names: set[UUID]) -> set[UUID]:
                 for target, relation in g.outgoing.get(source, ())
                 if relation == "parent_recording"
             )
+    _stop(cancelled)
     for source in names:
         for parent, role in g.outgoing.get(source, ()):
             if role in PATH_ROLES:
                 result.update(target for target, _ in g.outgoing.get(parent, ()))
         for track in g.tracks.get(source, ()):
             result.update(target for target, _ in g.outgoing.get(track, ()))
-    works = {i for i in _walk(names, g.forward) if g.kinds[i] == "work"}
+    works = {i for i in _walk(names, g.forward, cancelled) if g.kinds[i] == "work"}
     result.update(works)
     result.update(target for work in works for target, _ in g.outgoing.get(work, ()))
-    result.update(i for i in _walk(credits, g.forward) if g.kinds[i] == "work")
+    _stop(cancelled)
+    result.update(i for i in _walk(credits, g.forward, cancelled) if g.kinds[i] == "work")
     result.update(
         target
         for source in named_ancestors
@@ -203,7 +245,10 @@ def identifiers(
     *,
     root_works: bool,
     kinds: tuple[str, ...] | None,
+    cancelled: Event | None = None,
 ) -> list[UUID]:
+    # A repeated word matches the same associations twice; one lookup is enough.
+    patterns = list(dict.fromkeys(patterns))
     params: dict[str, object] = {"s": scope, **{f"search_{i}": p for i, p in enumerate(patterns)}}
     matches: list[set[UUID]] = [set() for _ in patterns]
     genres: list[set[UUID]] = [set() for _ in patterns]
@@ -215,17 +260,34 @@ def identifiers(
     if any(not names and not genre for names, genre in zip(matches, genres, strict=True)):
         return []
     graph = _graph(c, scope)
-    combined: set[UUID] | None = None
-    for names, genre in zip(matches, genres, strict=True):
-        names.update(_walk(genre, graph.backward))
-        found = _origins(graph, names)
+    # Intersect from the most selective term first: a miss ends the request before
+    # the broad words (and their hierarchy walks) are expanded at all.
+    terms = sorted(
+        (
+            ({graph.index[i] for i in names}, {graph.index[i] for i in genre})
+            for names, genre in zip(matches, genres, strict=True)
+        ),
+        key=lambda pair: len(pair[0]) + len(pair[1]),
+    )
+    combined: set[int] | None = None
+    for names, genre in terms:
+        _stop(cancelled)
+        if genre:
+            names.update(_walk(genre, graph.backward, cancelled))
+        found = _origins(graph, names, cancelled)
         if root_works:
             found.update(
                 i
-                for i in _walk((i for i in found if graph.kinds.get(i) == "work"), graph.forward)
+                for i in _walk(
+                    (i for i in found if graph.kinds.get(i) == "work"),
+                    graph.forward,
+                    cancelled,
+                )
                 if graph.kinds[i] == "work"
             )
         if kinds is not None:
             found = {i for i in found if graph.kinds.get(i) in kinds}
         combined = found if combined is None else combined & found
-    return sorted(combined or ())
+        if not combined:
+            return []
+    return sorted(graph.ids[i] for i in combined or ())

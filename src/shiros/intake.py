@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
+from shiros.content_reviewer import inspect_fields
 from shiros.core.privacy import PrivacyDecision, PrivacyInput, RuleBasedPrivacyPolicy
 from shiros.core.schemas import EvidenceLevel, Record, UtcTimestamp, utc_now
 from shiros.memory_limits import MAX_MEMORY_BYTES, MAX_MEMORY_CHARS
@@ -49,6 +50,8 @@ class MemoryCandidate(Record):
     expected_memory_revision: int | None = None
     proposed_title: str | None = None
     proposed_sources: list[dict[str, object]] | None = None
+    stability: Literal["permanent", "long", "phase", "transient"] = "long"
+    supersedes_memory_id: UUID | None = None
 
 
 def content_hash(content: str) -> str:
@@ -128,7 +131,16 @@ def preview_content(
         )
     ]
     decision = decisions[1]
-    if any(not item.persistence_allowed for item in decisions):
+    try:
+        for value in (original, normalized, filename):
+            inspect_fields(value)
+        decision = decision.model_copy(
+            update={
+                "persistence_allowed": all(d.persistence_allowed for d in decisions),
+                "safe_text": normalized if all(d.persistence_allowed for d in decisions) else None,
+            }
+        )
+    except PermissionError:
         decision = decision.model_copy(update={"persistence_allowed": False, "safe_text": None})
     return SourcePreview(
         origin=origin,

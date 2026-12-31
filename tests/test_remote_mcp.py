@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import html
+import json
 import re
 import secrets
 from pathlib import Path
@@ -12,7 +13,12 @@ import httpx
 import pytest
 from test_mcp_server import FakeGateway
 
-from shiros.adapters.mcp.remote import OwnerOAuthProvider, create_remote_app, password_hash
+from shiros.adapters.mcp.remote import (
+    OwnerOAuthProvider,
+    RequestDiagnostics,
+    create_remote_app,
+    password_hash,
+)
 
 ORIGIN = "https://shiros.example"
 PASSWORD = "synthetic-owner-password"
@@ -148,7 +154,7 @@ async def test_oauth_pkce_mcp_rotation_replay_and_revocation(tmp_path: Path) -> 
                     "params": {},
                 },
             )
-            assert {"status", "search", "music_query"} <= {
+            assert {"status", "search", "rag_search", "rag_read", "music_query"} <= {
                 tool["name"] for tool in listing.json()["result"]["tools"]
             }
             call = await client.post(
@@ -260,3 +266,64 @@ async def test_remote_rejects_wrong_hosts_peers_bodies_and_redirects(tmp_path: P
         base_url=ORIGIN,
     ) as client:
         assert (await client.get("/healthz")).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_redact_payloads_and_rotate(tmp_path: Path) -> None:
+    provider = provider_at(tmp_path / "oauth.db")
+    path = tmp_path / "requests.jsonl"
+    app = create_remote_app(FakeGateway(), provider, diagnostics_path=path)
+    secret = "PRIVATE-QUERY-OR-CLIENT-SUPPLIED-LABEL"
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app, client=("127.0.0.1", 1234)),
+            base_url=ORIGIN,
+        ) as client:
+            registration = await register(client)
+            exchange = await authorize(client, registration)
+            token = (await client.post("/token", data=exchange)).json()["access_token"]
+            headers = {
+                "Authorization": "Bearer " + token,
+                "Accept": "application/json, text/event-stream",
+            }
+
+            async def call(name: str, arguments: dict) -> dict:
+                response = await client.post(
+                    "/mcp?private=" + secret,
+                    headers=headers,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": secret,
+                        "method": "tools/call",
+                        "params": {"name": name, "arguments": arguments},
+                    },
+                )
+                assert response.status_code == 200
+                return json.loads(path.read_text().splitlines()[-1])
+
+            event = await call("search", {"query": secret})
+            assert event["tool"] == "search" and event["tool_error"] is False
+            failed = await call("search", {"query": ""})
+            assert failed["tool_error"] is True
+            unknown = await call(secret, {})
+            assert unknown["tool"] == "other" and unknown["tool_error"] is True
+            records = path.read_text()
+            for private in (secret, token, PASSWORD, exchange["code"], exchange["code_verifier"]):
+                assert private not in records
+            assert {record["path"] for record in map(json.loads, records.splitlines())} >= {
+                "/token",
+                "/consent",
+                "/mcp",
+            }
+            path.write_text("x" * RequestDiagnostics.MAX_FILE_BYTES)
+            await call("search", {"query": "synthetic"})
+            assert (
+                path.with_suffix(".previous.jsonl").stat().st_size
+                == RequestDiagnostics.MAX_FILE_BYTES
+            )
+            assert len(path.read_text().splitlines()) == 1
+            # Unwritable diagnostics must not take down the endpoint.
+            path.unlink()
+            path.mkdir()
+            response = await client.post("/mcp", headers={"Host": "evil.example"}, json={})
+            assert response.status_code == 400

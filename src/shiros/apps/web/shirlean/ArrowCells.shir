@@ -1,0 +1,126 @@
+// ShirLean 1 · ArrowCells
+// 每个参数代表一个箭胞。每条定理都在独立的呈示中验算。
+// 编号指向《现代基础数理哲学》。本文件中所有局部前提都用 assume 写明。
+
+// 1.1.9 球状律。分别从第二重取源和第二重取靶出发。
+theorem sourceOfSource(x) {
+    show source(x, 2) == source(target(x)) by sourceGlobular(x)
+}
+
+theorem targetOfTarget(x) {
+    show target(x, 2) == target(source(x)) by targetGlobular(x)
+}
+
+// 1.1.12 同一箭胞的源和靶平行。
+theorem parallelFaces(x) {
+    show parallel(source(x), target(x))
+}
+
+// 1.1.17 恒等提升的两面。
+theorem liftSource(x) {
+    show source(identity(x)) == x by sourceIdentity(x)
+}
+
+theorem liftTarget(x) {
+    show target(identity(x)) == x by targetIdentity(x)
+}
+
+theorem liftHasEqualFaces(x) {
+    let u = identity(x)
+    have p = sourceIdentity(x)
+    have q = targetIdentity(x)
+    show source(u) == target(u) by trans(p, symm(q))
+}
+
+// 若两个提升同余，对等式取源即可。这里的消去是推论。
+theorem liftInjective(x, y) {
+    assume identity(x) == identity(y)
+    have lifted = given(identity(x), identity(y))
+    have faces = mapSource(lifted)
+    have first = symm(sourceIdentity(x))
+    have last = sourceIdentity(y)
+    show x == y by trans(trans(first, faces), last)
+}
+
+// 1.1.13–14 先核对接合面，再形成复合。
+theorem firstAxis(x, y) {
+    assume source(y) == target(x)
+    show formed(compose(y, x))
+}
+
+theorem firstSource(x, y) {
+    assume source(y) == target(x)
+    show source(compose(y, x)) == source(x) by sourceCompose(y, x)
+}
+
+theorem firstTarget(x, y) {
+    assume source(y) == target(x)
+    show target(compose(y, x)) == target(y) by targetCompose(y, x)
+}
+
+// 1.1.15 第二轴复合的两个浅层面。
+theorem secondSource(x, y) {
+    assume source(y, 2) == target(x, 2)
+    let z = compose(y, x, axis=2)
+    let face = compose(source(y), source(x))
+    show source(z) == face by sourceCompose(y, x, axis=2)
+}
+
+theorem secondTarget(x, y) {
+    assume source(y, 2) == target(x, 2)
+    let z = compose(y, x, axis=2)
+    let face = compose(target(y), target(x))
+    show target(z) == face by targetCompose(y, x, axis=2)
+}
+
+// 再取一次面，得到主层面的显式推导。
+theorem secondDeepSource(x, y) {
+    assume source(y, 2) == target(x, 2)
+    let z = compose(y, x, axis=2)
+    have outer = mapSource(sourceCompose(y, x, axis=2))
+    have inner = sourceCompose(source(y), source(x))
+    show source(z, 2) == source(x, 2) by trans(outer, inner)
+}
+
+theorem secondDeepTarget(x, y) {
+    assume source(y, 2) == target(x, 2)
+    let z = compose(y, x, axis=2)
+    have outer = mapTarget(targetCompose(y, x, axis=2))
+    have inner = targetCompose(target(y), target(x))
+    show target(z, 2) == target(y, 2) by trans(outer, inner)
+}
+
+// 1.1.16 零轴复合在接合后缩写为先行项。
+theorem zeroAxis(x, y) {
+    assume y == x
+    show compose(y, x, axis=0) == x by refl(x)
+}
+
+// 1.1.20、1.1.271 两种次序给出的项平行。
+theorem liftComparison(f, g) {
+    assume source(g) == target(f)
+    let x = compose(identity(g), identity(f), axis=2)
+    let y = identity(compose(g, f))
+    show parallel(x, y)
+}
+
+// 两种括号给出相同的边界。这里保留两个项的区别。
+theorem associatorBoundary(f, g, h) {
+    assume source(g) == target(f)
+    assume source(h) == target(g)
+    let left = compose(compose(h, g), f)
+    let right = compose(h, compose(g, f))
+    show parallel(left, right)
+}
+
+// 1.1.21–22 相对维数随底界而变。
+theorem changeBase(a, b, A, B, f) {
+    assume source(A) == a
+    assume target(A) == b
+    assume source(B) == a
+    assume target(B) == b
+    assume source(f) == A
+    assume target(f) == B
+    prove frame(f, a, b, dim=1)
+    show frame(f, A, B, dim=0)
+}

@@ -200,7 +200,7 @@ def test_sensitive_word_across_chunk_boundary_never_auto_approves(
     grant = capture.manage("grant", CaptureInput(conversation_id="chat-1"))
     result = capture.ingest(
         UUID(grant["grant_id"]),
-        snapshot("geometry " * 700 + "health" + " triangle" * 700),
+        snapshot("geometry " * 700 + "My health" + " triangle" * 700),
         grant["token"],
     )
     assert (

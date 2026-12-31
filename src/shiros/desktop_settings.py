@@ -199,6 +199,7 @@ class DesktopSettings:
         resize: Callable[[str], None] = lambda edge: None,
         resizable: Callable[[], bool] = lambda: False,
         set_language: Callable[[str], None] | None = None,
+        open_workspace: Callable[[bool], None] | None = None,
     ) -> None:
         self._origin = urlsplit(origin)
         self._url = current_url
@@ -214,6 +215,7 @@ class DesktopSettings:
         self._resize = resize
         self._resizable = resizable
         self._set_language = set_language
+        self._open_workspace = open_workspace
 
     def _require_local(self) -> None:
         current = urlsplit(self._url() or "")
@@ -240,6 +242,13 @@ class DesktopSettings:
             "fullscreen": self._fullscreen(),
             "resizable": self._resizable(),
         }
+
+    def open_workspace_window(self, private: bool = False) -> None:
+        """Open one of two fixed local destinations, never a caller-provided URL."""
+        self._require_local()
+        if type(private) is not bool or self._open_workspace is None:
+            raise ValueError("desktop.invalid_workspace")
+        self._open_workspace(private)
 
     def set_background_mode(self, enabled: bool) -> dict[str, bool]:
         self._require_local()

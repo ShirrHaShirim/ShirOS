@@ -1,4 +1,4 @@
-"""Back up before code changes; keep the two newest database archives.
+"""Back up before code changes and retain the newest verified database archive.
 
 Ordinary data imports do not invoke this command.
 """
@@ -25,14 +25,14 @@ def main() -> None:
     )
     default_root = Path(".local/backups").resolve()
     retention_root = Path(".local") if args.output.resolve() == default_root else args.output
-    removed = manager.prune_backups(retention_root)
+    manager.prune_backups(retention_root)
     print(
         json.dumps(
             {
                 "backup": str(archive),
                 "elapsed_seconds": round(time.perf_counter() - start, 3),
                 "restored": False,
-                "removed_old_backups": len(removed),
+                "removed_old_backups": manager.removed_backup_count,
             }
         )
     )

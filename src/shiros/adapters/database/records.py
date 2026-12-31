@@ -1,5 +1,7 @@
 """Transaction-bound SQL repositories. Only application services own write access."""
 
+import hashlib
+from collections.abc import Iterable
 from typing import Any
 from uuid import UUID
 
@@ -40,17 +42,41 @@ METADATA_KEYS = (
 )
 
 
-def lock_writes(connection: Connection) -> None:
-    # Transaction-scoped global ordering prevents commit inversion and skipped checkpoints.
-    connection.execute(text("SELECT pg_advisory_xact_lock(73194021)"))
+def lock_writes(connection: Connection, scope: UUID | None = None) -> None:
+    # Scoped core workflows do not serialize music or other workspaces. The
+    # no-scope compatibility path remains for genuinely global identity/admin work.
+    if scope is None:
+        connection.execute(text("SELECT pg_advisory_xact_lock(73194021)"))
+    else:
+        connection.execute(text("SELECT pg_advisory_xact_lock_shared(73194021)"))
+        lock_resources(connection, "core-workspace", [scope])
+
+
+def lock_resources(
+    connection: Connection,
+    namespace: str,
+    resources: Iterable[object],
+    *,
+    shared_resources: Iterable[object] = (),
+) -> None:
+    """Lock only touched resources, in one deterministic order across processes."""
+
+    def key(resource: object) -> int:
+        digest = hashlib.sha256(f"{namespace}\0{resource}".encode()).digest()
+        return int.from_bytes(digest[:8], "big", signed=True)
+
+    exclusive = {key(resource) for resource in resources}
+    shared = {key(resource) for resource in shared_resources} - exclusive
+    for identifier in sorted(exclusive | shared):
+        function = (
+            "pg_advisory_xact_lock" if identifier in exclusive else "pg_advisory_xact_lock_shared"
+        )
+        connection.execute(text(f"SELECT {function}(:key)"), {"key": identifier})
 
 
 def next_sequence(connection: Connection) -> int:
-    return int(
-        connection.execute(
-            text("UPDATE event_clock SET value = value + 1 WHERE id = 1 RETURNING value")
-        ).scalar_one()
-    )
+    # Identity only: commits may arrive out of order and rollbacks leave gaps.
+    return int(connection.execute(text("SELECT nextval('event_sequence')")).scalar_one())
 
 
 def row_data(row: dict[str, Any]) -> dict[str, Any]:
@@ -80,6 +106,25 @@ def row_data(row: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def memory_row_data(connection: Connection, row: dict[str, Any]) -> dict[str, Any]:
+    data = dict(row)
+    if "memory_id" in data and "scope_id" in data:
+        state = (
+            connection.execute(
+                text(
+                    "SELECT fact_level,verified,confidence,stability,superseded_by,disputed "
+                    "FROM memory_evidence_state WHERE scope_id=:s AND memory_id=:m"
+                ),
+                {"s": data["scope_id"], "m": data["memory_id"]},
+            )
+            .mappings()
+            .first()
+        )
+        if state:
+            data.update(state)
+    return row_data(data)
+
+
 def get_record(connection: Connection, table: str, record_id: UUID) -> dict[str, Any] | None:
     if table not in TABLES:
         raise ValueError("storage.invalid_table")
@@ -88,13 +133,18 @@ def get_record(connection: Connection, table: str, record_id: UUID) -> dict[str,
         .mappings()
         .first()
     )
-    return row_data(dict(row)) if row else None
+    if not row:
+        return None
+    return memory_row_data(connection, dict(row)) if table == "memories" else row_data(dict(row))
 
 
 def insert_record(connection: Connection, table: str, record: Schema) -> None:
     if table not in TABLES:
         raise ValueError("storage.invalid_table")
     data = record.model_dump(mode="python")
+    if table == "events" and data.get("batch_id") is None:
+        # The DB default identifies the enclosing transaction without an extra query.
+        data.pop("batch_id", None)
     data.pop("evidence_revision_ids", None)
     if isinstance(record, (PersistentRecord, EntityRecord)):
         # Defense in depth: never accept credential text even through an internal repository.
@@ -102,9 +152,14 @@ def insert_record(connection: Connection, table: str, record: Schema) -> None:
         for key in ("text", "title", "kind", "domain"):
             if key in data:
                 value = str(data[key])
-                decision = policy.evaluate(PrivacyInput(text=value, reviewed=True))
-                if not decision.persistence_allowed or decision.safe_text != value:
-                    raise PermissionError("privacy.unsafe_repository_write")
+                from shiros.content_reviewer import inspect_fields, preserves_approved
+
+                if preserves_approved():
+                    inspect_fields(value)
+                else:
+                    decision = policy.evaluate(PrivacyInput(text=value, reviewed=True))
+                    if not decision.persistence_allowed or decision.safe_text != value:
+                        raise PermissionError("privacy.unsafe_repository_write")
         source_id = record.provenance.source_id
         if table != "sources":
             source = connection.execute(
@@ -160,7 +215,7 @@ class PostgresMemoryRepository:
             .mappings()
             .first()
         )
-        return Memory.model_validate(row_data(dict(row))) if row else None
+        return Memory.model_validate(memory_row_data(self.connection, dict(row))) if row else None
 
     async def revision(self, revision_id: UUID) -> Memory | None:
         row = get_record(self.connection, "memories", revision_id)
@@ -179,7 +234,7 @@ class PostgresMemoryRepository:
             ),
             {"query": query, "limit": min(max(limit, 1), 100)},
         ).mappings()
-        return [Memory.model_validate(row_data(dict(row))) for row in rows]
+        return [Memory.model_validate(memory_row_data(self.connection, dict(row))) for row in rows]
 
 
 class PostgresEventStore:

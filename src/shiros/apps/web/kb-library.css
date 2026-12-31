@@ -1,0 +1,1551 @@
+/* ============================================================================
+   ShirOS Academic Atelier — Quiet Editorial Desk & Monograph Catalog
+   Inspired by Swiss International Typography, Princeton Monographs, Craft & Linear:
+   Zero box-in-box clutter, pure breathing paper, directly typeset Math Epigraph,
+   single-line discipline ribbon, and Swiss-aligned Table-of-Contents entry index.
+   ============================================================================ */
+
+.kbl-library,
+.kbl-projects {
+  --kbl-rule: var(--kba-rule, color-mix(in srgb, var(--line) 74%, transparent));
+  --kbl-wash: var(--kba-wash, color-mix(in srgb, var(--soft) 54%, var(--paper)));
+}
+
+/* ── Centered Editorial Paper Canvas ─────────────────────────────────────── */
+.kb-catalog-scroll.kbl-library,
+.kb-projects-scroll.kbl-projects {
+  box-sizing: border-box;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(24px, 3.6vw, 44px) clamp(20px, 4.5vw, 56px) 52px;
+  color: var(--ink);
+  background: var(--kba-paper);
+}
+
+.kbl-main,
+.kbl-projects-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-width: 880px;
+  margin: 0 auto;
+  min-width: 0;
+}
+
+.kbl-library button,
+.kbl-projects button {
+  font-family: inherit;
+}
+
+.kbl-library :is(button, select, summary):focus-visible,
+.kbl-projects :is(button, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.kbl-library [hidden],
+.kbl-projects [hidden] {
+  display: none !important;
+}
+
+/* ── 1. Directly Typeset Mathematical Epigraph (Frontispiece, Zero Box!) ─── */
+.kbl-epigraph {
+  padding: 0 0 24px;
+  margin: 0 0 22px;
+  border: 0;
+  border-bottom: 1px solid var(--kbl-rule);
+  background: transparent;
+}
+
+.kbl-epigraph-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.kbl-epigraph-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.kbl-epigraph-badge::before {
+  content: '§';
+  font-family: var(--kba-serif);
+  font-size: 13px;
+  font-weight: 400;
+  opacity: 0.72;
+}
+
+.kbl-epigraph-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0.68;
+  transition: opacity 160ms ease;
+}
+
+.kbl-epigraph:hover .kbl-epigraph-actions,
+.kbl-epigraph:focus-within .kbl-epigraph-actions {
+  opacity: 1;
+}
+
+.kbl-epigraph-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.kbl-epigraph-btn:hover {
+  color: var(--ink);
+  background: var(--kbl-wash);
+}
+
+.kbl-epigraph figure {
+  margin: 0;
+  min-width: 0;
+  max-width: 74ch;
+}
+
+.kbl-epigraph blockquote {
+  margin: 0;
+  font-family: var(--kba-serif);
+  font-size: clamp(20px, 2.25vw, 26px);
+  font-weight: 400;
+  line-height: 1.66;
+  letter-spacing: -0.008em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+}
+
+.kbl-epigraph blockquote .katex {
+  font-size: 1.0em;
+}
+
+.kbl-epigraph figcaption {
+  margin-top: 12px;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.kbl-epigraph figcaption::before {
+  content: '—';
+  color: color-mix(in srgb, var(--accent) 52%, var(--muted));
+  font-family: var(--kba-serif);
+}
+
+/* Whisper-quiet Hero Footnote (Metrics + Continue Reading inline, zero boxes) */
+.kbl-hero-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 18px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.kbl-hero-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kbl-hero-stats strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.kbl-resume {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  gap: 7px;
+  font-size: 12px;
+}
+
+.kbl-resume > span {
+  flex: none;
+  color: var(--muted);
+}
+
+.kbl-resume-link {
+  appearance: none;
+  border: 0;
+  padding: 2px 0;
+  min-width: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 560;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.kbl-resume-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ── Active Project Header (when scoped to a specific lecture) ───────────── */
+.kbl-scope-banner {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 0 0 20px;
+  margin: 0 0 20px;
+  border-bottom: 1px solid var(--kbl-rule);
+}
+
+.kbl-scope-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kbl-scope-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.kbl-scope-back {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 560;
+  cursor: pointer;
+}
+
+.kbl-scope-back:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.kbl-scope-banner h1 {
+  margin: 0;
+  font-family: var(--kba-serif);
+  font-size: clamp(24px, 2.5vw, 31px);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.kbl-project-buttons,
+.kbl-proj-actions,
+.kbl-pin-links {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ── 2. Clean Search & Utility Bar ───────────────────────────────────────── */
+.kb-catalog-toolbar.kbl-search-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: nowrap;
+  margin: 0 0 14px;
+}
+
+.kbl-search {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 11px 0 34px;
+  background: var(--kba-card);
+  border: 1px solid var(--kbl-rule);
+  border-radius: var(--kba-radius-ctrl);
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.kbl-search::before,
+.kbl-search::after {
+  position: absolute;
+  content: '';
+  pointer-events: none;
+  color: var(--muted);
+}
+
+.kbl-search::before {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  left: 12px;
+  top: calc(50% - 7px);
+}
+
+.kbl-search::after {
+  left: 22px;
+  top: calc(50% + 4px);
+  width: 5px;
+  height: 1.5px;
+  transform: rotate(45deg);
+  background: currentColor;
+}
+
+.kbl-search:focus-within {
+  background: var(--kba-paper);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.kbl-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--ink);
+  padding: 0;
+  outline: 0;
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.kbl-search input:focus {
+  box-shadow: none;
+  outline: none;
+}
+
+.kbl-search kbd {
+  font: 11px/18px var(--kba-mono);
+  color: var(--muted);
+  padding: 0 5px;
+  border: 1px solid var(--kbl-rule);
+  border-radius: 4px;
+  background: var(--kba-paper);
+}
+
+.kbl-search-tools > button {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--kba-radius-ctrl);
+  font-size: 13px;
+  font-weight: 540;
+  flex: none;
+  white-space: nowrap;
+}
+
+.kbl-filter-button.is-active {
+  color: var(--accent);
+  background: var(--kba-accent-tint);
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+}
+
+/* ── Balanced 4-Column Filter Strip (Crisp 34px Controls!) ───────────────── */
+.kbl-controls {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px 12px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  background: var(--kba-card);
+  border: 1px solid var(--kbl-rule);
+  border-radius: var(--kba-radius-card);
+}
+
+.kbl-controls .kb-field {
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.kbl-controls .kb-field > span {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+.kbl-controls > .kbl-text {
+  grid-column: 1 / -1;
+  justify-self: end;
+  padding: 2px 6px;
+}
+
+.kbl-text,
+.kbl-more {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.kbl-text:hover,
+.kbl-more:hover {
+  color: var(--accent);
+  background: var(--kbl-wash);
+}
+
+.kbl-more {
+  min-width: 26px;
+  font-size: 15px;
+}
+
+/* ── 3. Whisper-Quiet Horizontal Discipline & Sub-Volume Ribbon ──────────── */
+.kbl-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 18px;
+  min-width: 0;
+}
+
+.kbl-domain-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.kbl-domain-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-height: 29px;
+  padding: 3px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 520;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.kbl-domain-pill small {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+
+.kbl-domain-pill:hover {
+  color: var(--ink);
+  background: var(--kbl-wash);
+}
+
+.kbl-domain-pill.is-current {
+  color: var(--accent);
+  background: var(--kba-accent-tint);
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  font-weight: 600;
+}
+
+.kbl-sub-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  padding: 5px 0 2px 11px;
+  margin-inline-start: calc(var(--kbl-level, 0) * 14px);
+  border-inline-start: 1.5px solid var(--kbl-rule);
+}
+
+.kbl-sub-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  border: 0;
+  padding: 3px 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 140ms ease;
+}
+
+.kbl-sub-chip small {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.65;
+}
+
+.kbl-sub-chip-caret {
+  font-size: 10px;
+  opacity: 0.55;
+  margin-inline-start: 1px;
+}
+
+.kbl-sub-chip:hover {
+  color: var(--ink);
+}
+
+.kbl-sub-chip.is-ancestor {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.kbl-sub-chip.is-current {
+  color: var(--accent);
+  font-weight: 620;
+}
+
+/* ── Global Conventions Inline Hairline Note (Zero Box!) ─────────────────── */
+.kb-global-conventions.kbl-pins {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  padding: 0 0 18px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.kbl-pins h2 {
+  flex: none;
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.kbl-pin-links {
+  flex: 1 1 240px;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+
+.kbl-pins .kbl-pin {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  min-height: 22px;
+  max-width: 100%;
+  padding: 1px 0;
+  text-align: start;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--accent) 85%, var(--ink));
+  overflow-wrap: anywhere;
+}
+
+.kbl-pin:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ── 4. Swiss Table-of-Contents Entry Index ──────────────────────────────── */
+.kbl-index {
+  display: flex;
+  flex-direction: column;
+}
+
+.kbl-index-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 0 9px;
+  border-bottom: 1px solid var(--kba-rule-strong);
+}
+
+.kbl-count {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 620;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kb-catalog-grid.kbl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* Swiss Grid Row: Fixed-width Code | Crisp Title + Subtle Kind | Quiet Project */
+.kb-entry-card.kbl-entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 16px;
+  width: 100%;
+  padding: 13px 10px;
+  margin-inline: -10px;
+  width: calc(100% + 20px);
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--kbl-rule) 72%, transparent);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  transition: background-color 140ms ease, border-radius 140ms ease;
+  text-align: start;
+}
+
+.kb-entry-card.kbl-entry::before,
+.kb-entry-card.kbl-entry::after {
+  display: none;
+}
+
+.kb-entry-card.kbl-entry:hover {
+  background: var(--kba-card);
+  border-radius: 8px;
+  transform: none;
+  box-shadow: none;
+}
+
+.kbl-code-col {
+  min-width: 0;
+  font-family: var(--kba-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kbl-entry-primary {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.kbl-entry-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 14.8px;
+  font-weight: 540;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.kb-entry-card.kbl-entry:hover .kbl-entry-title {
+  color: var(--accent);
+}
+
+.kbl-entry-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.kbl-entry-aside {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+  max-width: 210px;
+}
+
+.kbl-kind {
+  --kind-color: var(--kb-def);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.kbl-kind::before {
+  display: inline-block;
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--kind-color);
+}
+
+.kbl-kind[data-tone="thm"] { --kind-color: var(--kb-method); }
+.kbl-kind[data-tone="axiom"] { --kind-color: var(--kb-axiom); }
+.kbl-kind[data-tone="conj"] { --kind-color: var(--kb-conj); }
+.kbl-kind[data-tone="catalog"] { --kind-color: var(--muted); }
+.kbl-kind[data-tone="lit"] { --kind-color: var(--kb-lit); }
+.kbl-kind[data-tone="work"] { --kind-color: var(--kb-work); }
+
+.kbl-lean-state {
+  font-size: 11px;
+  font-weight: 560;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.kbl-row-project {
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  opacity: 0.82;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kbl-empty {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 28px 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.kbl-next {
+  align-self: center;
+  margin-top: 22px;
+}
+
+/* ── Focus Reading Dialog for Math Notes ─────────────────────────────────── */
+.kb-dialog.kbl-notes {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.kbl-notes .kb-dialog-header {
+  padding: 14px 22px;
+}
+
+.kbl-notes .kb-dialog-header h2 {
+  margin: 0;
+  font-family: var(--kba-serif);
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.kbl-notes .kb-dialog-body {
+  padding: clamp(26px, 4.5vw, 38px);
+}
+
+.kbl-notes figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.kbl-notes blockquote {
+  margin: 0;
+  font: 400 clamp(20px, 2.3vw, 25px)/1.72 var(--kba-serif);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+}
+
+.kbl-notes figcaption {
+  margin-top: 18px;
+  line-height: 1.65;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.kbl-notes .kb-dialog-footer {
+  background: var(--kba-paper);
+  padding: 12px 22px;
+}
+
+/* ── 5. Editorial Monograph Catalog (Projects & Lectures Tab) ────────────── */
+.kbl-projects-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  padding-bottom: 20px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--kbl-rule);
+}
+
+.kbl-projects-header h1 {
+  margin: 0;
+  font-family: var(--kba-serif);
+  font-size: clamp(24px, 2.5vw, 31px);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.kbl-projects-header p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.kbl-projects-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 26px;
+}
+
+.kbl-projects-bar .kbl-search {
+  max-width: 420px;
+}
+
+.kbl-mono-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+
+.kbl-mono-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.kbl-mono-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--kbl-rule);
+}
+
+.kbl-mono-group-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.kbl-mono-group-title h2 {
+  margin: 0;
+  font-family: var(--kba-serif);
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.kbl-mono-group-title span {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.kbl-mono-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr));
+  gap: 12px;
+}
+
+.kbl-mono-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 18px 14px;
+  border: 1px solid var(--kbl-rule);
+  border-radius: 12px;
+  background: var(--kba-paper);
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.kbl-mono-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--kbl-rule));
+  background: var(--kba-card);
+}
+
+.kbl-mono-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.kbl-mono-card-title {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--kba-serif);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.44;
+  text-align: start;
+  cursor: pointer;
+}
+
+.kbl-mono-card-title:hover {
+  color: var(--accent);
+}
+
+.kbl-mono-card-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.kbl-mono-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--kbl-rule) 65%, transparent);
+}
+
+.kbl-mono-read-btn {
+  appearance: none;
+  border: 0;
+  padding: 3px 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 580;
+  cursor: pointer;
+}
+
+.kbl-mono-read-btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Nested Sub-Volumes Ledger inside Monograph Cards (Arbitrary Depth) */
+.kbl-mono-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0 4px 11px;
+  border-inline-start: 1.5px solid var(--kbl-rule);
+}
+
+.kbl-mono-sublist .kbl-mono-sublist {
+  margin-inline-start: 8px;
+  padding-top: 4px;
+}
+
+.kbl-mono-subrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 6px;
+  margin-inline: -6px;
+  border-radius: 6px;
+  transition: background-color 140ms ease;
+}
+
+.kbl-mono-subrow:hover {
+  background: var(--kbl-wash);
+}
+
+.kbl-mono-subrow.is-match {
+  background: var(--kba-accent-tint);
+}
+
+.kbl-mono-sublink {
+  appearance: none;
+  border: 0;
+  padding: 2px 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 520;
+  line-height: 1.45;
+  text-align: start;
+  cursor: pointer;
+}
+
+.kbl-mono-sublink:hover,
+.kbl-mono-subrow.is-match .kbl-mono-sublink {
+  color: var(--accent);
+}
+
+.kbl-mono-sublink > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kbl-mono-sublink small {
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.kbl-mono-subacts {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.kbl-mono-subacts .kbl-text {
+  font-size: 11.5px;
+  padding: 2px 5px;
+}
+
+.kbl-mono-subacts .kbl-more {
+  min-width: 22px;
+  padding: 2px 4px;
+  font-size: 13px;
+}
+
+/* ── Passage Search ("Ask Knowledge Base") Dialog — Swiss Editorial Craft ── */
+.kb-dialog.kbl-ask {
+  width: min(740px, calc(100vw - 24px));
+  max-height: min(86vh, 780px);
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  background: var(--paper);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+html[data-color-mode="dark"] .kb-dialog.kbl-ask {
+  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.56);
+}
+
+.kbl-ask .kb-dialog-header {
+  padding: 18px 24px 12px;
+  border-bottom: 0;
+  background: var(--paper);
+}
+
+.kbl-ask .kb-dialog-header h2 {
+  margin: 0;
+  font-family: Georgia, "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun", serif;
+  font-size: 20px;
+  font-weight: 520;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.kbl-ask .kbl-ask-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  color: var(--muted);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.kbl-ask .kbl-ask-close:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+/* Two-Tier Editorial Composer */
+.kbl-ask-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 24px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 76%, transparent);
+  background: var(--paper);
+  flex-shrink: 0;
+}
+
+.kbl-ask-input-shell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 5px 4px 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--soft) 44%, var(--paper));
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.kbl-ask-input-shell:focus-within {
+  background: var(--paper);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.kbl-ask-search-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted);
+}
+
+.kbl-ask-input-shell input {
+  flex: 1 1 0;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 1.4;
+  padding: 4px 0;
+}
+
+.kbl-ask-input-shell input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.kbl-ask-submit {
+  flex: none;
+  min-height: 34px !important;
+  height: 34px;
+  padding: 0 15px !important;
+  border-radius: 8px !important;
+  font-size: 13px !important;
+  font-weight: 580;
+  white-space: nowrap;
+}
+
+.kbl-ask-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.kbl-ask-tiers {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  background: color-mix(in srgb, var(--soft) 64%, var(--paper));
+}
+
+.kbl-ask-tier {
+  appearance: none;
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 12px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 520;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.kbl-ask-tier:hover {
+  color: var(--ink);
+}
+
+.kbl-ask-tier[aria-checked="true"] {
+  background: var(--paper);
+  color: var(--accent);
+  font-weight: 620;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+html[data-color-mode="dark"] .kbl-ask-tier[aria-checked="true"] {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.kbl-ask-tier:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.kbl-ask-mode-hint {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+/* Dialog Body, Empty Guide & Status */
+.kbl-ask .kb-dialog-body {
+  padding: 14px 24px 22px;
+  gap: 0;
+  min-height: 136px;
+}
+
+.kbl-ask-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 108px;
+  padding: 18px 8px;
+  text-align: center;
+}
+
+.kbl-ask-empty[hidden] {
+  display: none;
+}
+
+.kbl-ask-empty p {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.kbl-ask-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.kbl-ask-summary > :not([hidden]):not(:empty) {
+  margin: 0 0 10px;
+}
+
+.kbl-ask-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kbl-ask-status:empty {
+  display: none;
+}
+
+.kbl-query-expansion {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--soft) 50%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.kbl-query-expansion summary {
+  cursor: pointer;
+  font-weight: 540;
+}
+
+.kbl-query-expansion pre {
+  white-space: pre-wrap;
+  max-height: 32vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.kbl-query-expansion p {
+  margin: 6px 0 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* Passage Excerpt Typography (Harmonized with Academic Atelier Hairlines) */
+.kbl-passage {
+  padding: 16px 0;
+  border-block-start: 1px solid color-mix(in srgb, var(--line) 74%, transparent);
+}
+
+.kbl-passage:first-of-type {
+  padding-top: 12px;
+}
+
+.kbl-passage-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 10px;
+}
+
+.kbl-passage h3 {
+  margin: 0;
+  color: var(--ink);
+  font-family: Georgia, "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun", serif;
+  font-size: 16.5px;
+  font-weight: 560;
+  line-height: 1.38;
+}
+
+.kbl-passage-location {
+  display: block;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kbl-passage-text {
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+  font-size: 14px;
+  line-height: 1.76;
+  color: var(--ink);
+}
+
+.kbl-passage-text p {
+  margin: 0 0 0.55em;
+}
+
+.kbl-passage-text p:last-child {
+  margin-bottom: 0;
+}
+
+/* Override legacy boxed .kb-env inside dialog so excerpts match the Reader's hairline craft */
+.kbl-passage-text .kb-env {
+  margin: 8px 0;
+  border-width: 0 0 0 2.5px;
+  border-radius: 0 8px 8px 0;
+  padding: 8px 14px 9px 16px;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--soft) 36%, transparent);
+}
+
+.kbl-passage-text .kb-env-badge {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.kbl-passage-text .kb-env-head {
+  margin-bottom: 5px;
+}
+
+html:lang(zh) .kbl-passage-text .kb-env-en {
+  display: none;
+}
+
+.kbl-passage-text .kb-qed {
+  display: none;
+}
+
+.kbl-passage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 12px;
+}
+
+.kbl-passage-actions [hidden] {
+  display: none;
+}
+
+.kbl-passage-actions .kb-text-btn {
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 3px 0;
+}
+
+.kbl-passage-actions .kb-text-btn:hover {
+  color: var(--ink);
+}
+
+.kbl-passage-actions .kbl-passage-open {
+  margin-inline-start: auto;
+  color: var(--accent);
+  font-weight: 580;
+}
+
+.kbl-passage-actions .kbl-passage-open:hover {
+  color: var(--accent-dark, var(--accent));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 520px) {
+  .kbl-ask .kb-dialog-header {
+    padding: 14px 16px 10px;
+  }
+
+  .kbl-ask-composer {
+    padding: 0 16px 14px;
+  }
+
+  .kbl-ask-input-shell {
+    padding-left: 11px;
+    gap: 7px;
+  }
+
+  .kbl-ask-submit {
+    padding: 0 11px !important;
+    font-size: 12.5px !important;
+  }
+
+  .kbl-ask .kb-dialog-body {
+    padding: 12px 16px 18px;
+  }
+
+  .kbl-ask-mode-row {
+    gap: 6px 10px;
+  }
+
+  .kbl-ask-tier {
+    padding: 4px 10px;
+  }
+}
+
+/* ── Responsive Breakpoints (Container Queries) ──────────────────────────── */
+@container kb (max-width: 760px) {
+  .kbl-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kb-entry-card.kbl-entry {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .kbl-entry-aside {
+    justify-content: flex-start;
+    max-width: 100%;
+  }
+}
+
+@container kb (max-width: 590px) {
+  .kb-catalog-scroll.kbl-library,
+  .kb-projects-scroll.kbl-projects {
+    padding: 18px 16px 36px;
+  }
+
+  .kbl-epigraph {
+    padding-bottom: 18px;
+    margin-bottom: 18px;
+  }
+
+  .kbl-epigraph blockquote {
+    font-size: 18px;
+    line-height: 1.64;
+  }
+
+  .kbl-epigraph-actions {
+    opacity: 1;
+  }
+
+  .kb-entry-card.kbl-entry {
+    margin-inline: -6px;
+    width: calc(100% + 12px);
+    padding: 11px 6px;
+  }
+}
+
+@container kb (max-width: 460px) {
+  .kb-catalog-toolbar.kbl-search-tools {
+    flex-wrap: wrap;
+  }
+
+  .kbl-search-tools .kbl-search {
+    flex-basis: 100%;
+  }
+
+  .kbl-search kbd {
+    display: none;
+  }
+
+  .kbl-search-tools > button {
+    height: 36px;
+    flex: 1;
+  }
+
+  .kbl-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .kbl-epigraph-top {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 520px) {
+  .kbl-question {
+    flex-wrap: wrap;
+  }
+
+  .kbl-question input {
+    flex-basis: 100%;
+  }
+}

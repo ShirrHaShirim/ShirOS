@@ -25,12 +25,17 @@ class Element {
   replaceChildren(...nodes) { this.children = nodes; }
   setAttribute(key, value) { this.attrs[key] = value; }
   addEventListener(key, value) { this.handlers[key] = value; }
+  get childNodes() { return this.children; }
   get childElementCount() { return this.children.length; }
 }
 
 const nodes = Object.fromEntries(
   ["#tag-tree", "#tag-filter", "#tag-search", "#memory-untagged", "#library-tag-nav", ".library-layout", "#memory-tags-expand", "#memory-tags-collapse"].map((id) => [id, new Element()]),
 );
+const previousList = nodes["#library-list"] = new Element();
+previousList.append(new Element());
+previousList.scrollTop = 128;
+const requestedTags = [];
 const context = {
   document: { createElement: () => new Element() },
   window: { ShirosI18n: {attribute: (node,name,value)=>node.setAttribute(name,String(value)),text: (node,value)=>{node.textContent=String(value);} } },
@@ -39,7 +44,9 @@ const context = {
   text: (element, value) => { element.textContent = value; },
   tr: (key) => key,
   emptyList: (element, value) => element.append(value),
-  openTagDialog() {}, loadLibrary: async () => {}, notice() {}, errorMessage() {},
+  openTagDialog() {},
+  loadLibrary: async () => { requestedTags.push([context.libraryTag, context.libraryOffset]); },
+  notice() {}, errorMessage() {},
   tags: [
     { id: "a", name: "A", parent_id: null },
     { id: "b", name: "B", parent_id: null },
@@ -47,7 +54,9 @@ const context = {
     { id: "bb", name: "Child B", parent_id: "b" },
   ],
   expandedTags: new Set(), pickerExpansion: new Map(), tagDrafts: new Map(),
-  libraryMode: "tags", libraryTag: null, libraryOffset: 0, Set, Boolean,
+  libraryMode: "tags", libraryTag: "b", libraryOffset: 50, Set, Boolean,
+  activeLibraryKey: "tags/b", libraryCache: new Map(), libraryLoadedAt: Date.now(),
+  libraryLoading: false, libraryItems: [{ id: "previous" }], libraryTotal: 51,
 };
 vm.createContext(context);
 const source = fs.readFileSync(path.join(__dirname, "../src/shiros/apps/web/app.js"), "utf8");
@@ -58,6 +67,7 @@ function loadFunctions(start, end) {
 }
 loadFunctions("  function tagPath(", "  async function loadTags(");
 loadFunctions("  function renderTagTree(", "  function renderLibraryList(");
+loadFunctions("  function saveLibraryState(", "  async function loadLibrary(");
 const render = () => vm.runInContext("renderTagTree()", context);
 const tree = nodes["#tag-tree"];
 render();
@@ -67,7 +77,13 @@ render();
 assert.equal(tree.children[0].children[0].attrs["aria-expanded"], "true");
 assert.equal(tree.children[2].children[0].attrs["aria-expanded"], "false");
 tree.children[0].children[1].handlers.click();
+assert.deepEqual(requestedTags, [["a", 0]]);
+const saved = context.libraryCache.get("tags/b");
+assert.equal(saved.scroll, previousList.scrollTop);
+assert.equal(saved.nodes[0], previousList.children[0]);
+assert.equal(saved.items, context.libraryItems);
 render();
+assert.equal(tree.children[0].children[1].attrs["aria-pressed"], "true");
 assert.equal(tree.children[2].children[0].attrs["aria-expanded"], "false");
 nodes["#tag-search"].value = "Child B";
 render();

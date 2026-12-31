@@ -2,9 +2,8 @@
 
 import asyncio
 import json
-import re
 from contextlib import nullcontext
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, Engine, text
@@ -13,10 +12,25 @@ from shiros.adapters.database.records import (
     PostgresMemoryRepository,
     lock_writes,
 )
-from shiros.auto_review import review_reason
+from shiros.content_review import local_review, mode
+from shiros.content_reviewer import (
+    POLICY_VERSION,
+    approved_content,
+    changed_fields,
+    inspect_fields,
+    prepare_content,
+)
 from shiros.core.memory import Memory
 from shiros.core.records import PersistenceMetadata
 from shiros.core.schemas import Provenance, utc_now
+from shiros.evidence_policy import (
+    LEVEL_FOR_RANK,
+    LOCAL_HUMAN_CEILING,
+    NOMINAL,
+    Stability,
+    label,
+    rank_of,
+)
 from shiros.identity import DatabasePermissions, audit
 from shiros.intake import content_hash
 from shiros.memory_limits import MAX_MEMORY_CHARS
@@ -26,7 +40,7 @@ from shiros.visibility import memory_visible
 
 
 def _require(connection: Connection, actor: UUID, scope: UUID, action: str) -> None:
-    lock_writes(connection)
+    lock_writes(connection, scope)
     permissions = DatabasePermissions(connection)
     permissions.require(actor, scope, "read")
     if not (permissions.has(actor, scope, action) or permissions.has(actor, scope, "admin")):
@@ -49,10 +63,9 @@ def sanitize_metadata(
     title: str | None,
     sources: list[dict[str, Any]] | None,
 ) -> tuple[str, list[dict[str, Any]]]:
-    service = build_shared_memory(engine, DatabasePermissions(connection)).memory
     if title is None or sources is None:
         raise ValueError("memory.invalid_metadata")
-    clean_title, _ = service.sanitize(title)
+    clean_title, _ = prepare_content(title)
     if len(clean_title) > 250:
         raise ValueError("memory.invalid_title")
     if "|" in clean_title:
@@ -67,7 +80,7 @@ def sanitize_metadata(
         data = SourceRecord.model_validate(value).model_dump(mode="json")
         for key in ("title", "text", "locator"):
             if data[key]:
-                data[key], _ = service.sanitize(data[key])
+                data[key], _ = prepare_content(data[key])
         safe_sources.append(data)
     identifiers = [record["id"] for record in safe_sources if record["id"]]
     if len(set(identifiers)) != len(identifiers):
@@ -81,42 +94,31 @@ def sanitize_metadata(
 
 
 def _approved_reuse(value: str, approved: str) -> bool:
-    def compact(part: str) -> str:
-        return re.sub(r"\s+", "", part)
-
-    if compact(value) == compact(approved):
+    if value == approved:
         return True
     old_lines = {line.strip().lstrip("#>*- ") for line in approved.splitlines()}
     return all(
-        review_reason(line) == "auto_approve_ordinary_v1"
-        or line.strip().lstrip("#>*- ") in old_lines
+        not inspect_fields(line) or line.strip().lstrip("#>*- ") in old_lines
         for line in value.splitlines()
         if line.strip()
     )
 
 
-def _needs_review(
-    body: str, title: str, sources: list[dict[str, Any]], current: Memory, old: dict[str, Any]
-) -> bool:
-    if not _approved_reuse(body, current.text):
-        return True
-    basis = "\n".join(
-        [
-            current.text,
-            old["title"],
-            *[
-                "\n".join(str(record.get(key) or "") for key in ("title", "text", "locator"))
-                for record in old["source_records"]
-            ],
-        ]
+def _review_fields(body, title, sources, current, old):
+    reasons = [] if _approved_reuse(body, current.text) else inspect_fields(body, "body")
+    delta = changed_fields(
+        {"title": old["title"], "sources": old["source_records"]},
+        {"title": title, "sources": sources},
     )
-    for value in [
-        title,
-        *[str(record.get(key) or "") for record in sources for key in ("title", "text", "locator")],
-    ]:
-        if value and review_reason(value) != "auto_approve_ordinary_v1" and value not in basis:
-            return True
-    return False
+    # Moving an exact approved span into a source is a supported, audited operation.
+    for record in delta.get("sources", []):
+        if record.get("text") and record["text"] in current.text.splitlines():
+            record.pop("text")
+    return reasons + inspect_fields(delta)
+
+
+def _needs_review(body, title, sources, current, old):
+    return bool(_review_fields(body, title, sources, current, old))
 
 
 def apply_revision(
@@ -133,7 +135,7 @@ def apply_revision(
 ) -> Memory:
     """Internal transaction-bound apply after editor policy or human approval."""
     services = build_shared_memory(engine, DatabasePermissions(connection))
-    safe, sensitivity = services.memory.sanitize(body)
+    safe, sensitivity = prepare_content(body)
     revision = Memory(
         memory_id=current.memory_id,
         entity_id=current.entity_id,
@@ -151,8 +153,12 @@ def apply_revision(
         privacy=PersistenceMetadata(sensitivity=sensitivity, reviewed_by=reviewer),
         domain=current.domain,
         text=safe,
+        stability=current.stability,
+        superseded_by=current.superseded_by,
+        disputed=current.disputed,
     )
-    asyncio.run(PostgresMemoryRepository(connection).save(revision))
+    with approved_content():
+        asyncio.run(PostgresMemoryRepository(connection).save(revision))
     connection.execute(
         text(
             "INSERT INTO memory_revision_metadata(revision_id,scope_id,title,source_records) "
@@ -165,6 +171,9 @@ def apply_revision(
             "records": json.dumps(sources, ensure_ascii=True),
         },
     )
+    from shiros.operational_logs import register_operational_log
+
+    register_operational_log(connection, current.scope_id, revision, title, sources, actor)
     asyncio.run(services.memory.persist_embedding(connection, revision))
     asyncio.run(services.memory.append_event(connection, revision, "memory.revised"))
     connection.execute(
@@ -187,6 +196,7 @@ def _stage_edit(
     sources: list[dict[str, Any]],
     request_id: UUID,
     digest: str,
+    reason: str = "requires_sensitive_review",
 ) -> dict[str, Any]:
     source, candidate = uuid4(), uuid4()
     connection.execute(
@@ -230,7 +240,7 @@ def _stage_edit(
             "INSERT INTO candidate_states(id,candidate_id,revision,status,text,actor_id,"
             "reason_code,"
             "proposed_title,proposed_sources) VALUES (:id,:c,1,'pending',:body,:a,"
-            "'requires_sensitive_review',:t,CAST(:records AS jsonb))"
+            ":reason,:t,CAST(:records AS jsonb))"
         ),
         {
             "id": uuid4(),
@@ -239,6 +249,7 @@ def _stage_edit(
             "a": actor,
             "t": title,
             "records": json.dumps(sources, ensure_ascii=True),
+            "reason": "requires_sensitive_review",
         },
     )
     connection.execute(
@@ -255,7 +266,7 @@ def _stage_edit(
         "status": "pending",
         "edited": False,
         "review_required": True,
-        "review_reason": "requires_sensitive_review",
+        "review_reason": reason,
     }
 
 
@@ -300,12 +311,11 @@ def _mutate(
         stored = asyncio.run(repository.revision(base))
         assert stored is not None
         current = stored
-        services = build_shared_memory(engine, DatabasePermissions(connection))
         old = details(connection, current)
-        safe_text, _ = services.memory.sanitize(current.text if value is None else value)
+        safe_text, _ = prepare_content(current.text if value is None else value)
         if len(safe_text) > MAX_MEMORY_CHARS:
             raise ValueError("memory.too_large")
-        safe_title, _ = services.memory.sanitize(old["title"] if title is None else title)
+        safe_title, _ = prepare_content(old["title"] if title is None else title)
         if len(safe_title) > 250:
             raise ValueError("memory.invalid_title")
         # Keep the user-facing convention while normalizing its individual fields.
@@ -324,15 +334,15 @@ def _mutate(
             data = record.model_dump(mode="json")
             for key in ("title", "text", "locator"):
                 if data[key]:
-                    data[key], _ = services.memory.sanitize(data[key])
+                    data[key], _ = prepare_content(data[key])
             safe_sources.append(data)
         if source_text is not None:
-            snippet, _ = services.memory.sanitize(source_text)
-            record_title, _ = services.memory.sanitize(source_title or "Source")
+            snippet, _ = prepare_content(source_text)
+            record_title, _ = prepare_content(source_title or "Source")
             # Exact original span avoids guessing which source paragraph should move.
             if source_text not in current.text or current.text.count(source_text) != 1:
                 raise ValueError("memory.source_span_not_unique")
-            safe_text, _ = services.memory.sanitize(current.text.replace(source_text, "", 1))
+            safe_text, _ = prepare_content(current.text.replace(source_text, "", 1))
             safe_sources.append(
                 SourceRecord(
                     kind="note",
@@ -405,12 +415,49 @@ def _mutate(
         for record in safe_sources:
             if record["id"] is None:
                 record["id"] = str(uuid4())
-        if (
-            capture_review or not DatabasePermissions(connection).has(actor, scope, "review")
-        ) and _needs_review(safe_text, safe_title, safe_sources, current, old):
-            return _stage_edit(
-                connection, actor, current, safe_text, safe_title, safe_sources, request_id, digest
+        selected_mode = mode(connection, scope, "memory")
+        reasons = _review_fields(safe_text, safe_title, safe_sources, current, old)
+        verdict = {
+            "reviewer": "deterministic",
+            "policy": POLICY_VERSION,
+            "verdict": "needs_human" if reasons else "approve",
+            "reasons": reasons,
+        }
+        if selected_mode == "off":
+            verdict["verdict"] = "approve"
+        elif selected_mode == "local_ai":
+            verdict = local_review(
+                connection,
+                {"body": current.text, "title": old["title"], "sources": old["source_records"]},
+                {"body": safe_text, "title": safe_title, "sources": safe_sources},
             )
+        if verdict["verdict"] != "approve":
+            reason = ";".join(f"{r['field']}:{r['rule']}" for r in reasons) or verdict.get(
+                "reason_code", "needs_human"
+            )
+            staged = _stage_edit(
+                connection,
+                actor,
+                current,
+                safe_text,
+                safe_title,
+                safe_sources,
+                request_id,
+                digest,
+                reason=reason,
+            )
+            subject = UUID(staged["candidate_id"])
+        else:
+            subject = current.memory_id
+        connection.execute(
+            text(
+                "INSERT INTO content_review_decisions(id,scope_id,subject_id,library,decision) "
+                "VALUES (:id,:s,:subject,'memory',CAST(:decision AS jsonb))"
+            ),
+            {"id": uuid4(), "s": scope, "subject": subject, "decision": json.dumps(verdict)},
+        )
+        if verdict["verdict"] != "approve":
+            return staged
         revision = apply_revision(
             engine,
             connection,
@@ -435,6 +482,7 @@ def edit_memory(
     value: str,
     request_id: UUID,
     *,
+    title: str | None = None,
     connection: Connection | None = None,
     capture_review: bool = False,
 ) -> dict[str, Any]:
@@ -447,9 +495,122 @@ def edit_memory(
         request_id,
         operation="edit",
         value=value,
+        title=title,
         connection=connection,
         capture_review=capture_review,
     )
+
+
+def set_evidence_level(
+    engine: Engine,
+    actor: UUID,
+    scope: UUID,
+    memory_id: UUID,
+    expected_revision: int,
+    target: str,
+    *,
+    stability: str | None = None,
+    reason: str = "",
+    confirm: bool = False,
+    connection: Connection | None = None,
+) -> dict[str, Any]:
+    """Delegated, audited re-grade of one existing memory; content is unchanged."""
+    if not 1 <= expected_revision <= 2147483647:
+        raise ValueError("memory.invalid_input")
+    code = target.strip().upper()
+    if code not in {f"E{rank}" for rank in range(6)}:
+        raise ValueError("evidence.invalid_target")
+    if stability is not None and stability not in {
+        "permanent",
+        "long",
+        "phase",
+        "transient",
+    }:
+        raise ValueError("evidence.invalid_stability")
+    if len(reason) > 1000:
+        raise ValueError("evidence.invalid_reason")
+    rank = int(code[1])
+    if rank == LOCAL_HUMAN_CEILING and not confirm:
+        raise ValueError("evidence.confirmation_required")
+    level = LEVEL_FOR_RANK[rank]
+    verified = rank == LOCAL_HUMAN_CEILING
+    confidence = NOMINAL[level]
+    with engine.begin() if connection is None else nullcontext(connection) as connection:
+        _require(connection, actor, scope, "memory_edit")
+        row = (
+            connection.execute(
+                text(
+                    "SELECT m.id,m.revision,m.text,m.observed_at,"
+                    "coalesce(es.stability,m.stability) AS stability,"
+                    "coalesce(es.superseded_by,m.superseded_by) AS superseded_by,"
+                    "coalesce(es.disputed,m.disputed) AS disputed,"
+                    "coalesce(es.fact_level,m.fact_level) AS fact_level,"
+                    "coalesce(es.verified,m.verified) AS verified,"
+                    "coalesce(md.source_records,'[]'::jsonb) AS source_records "
+                    "FROM memories m "
+                    "LEFT JOIN memory_revision_metadata md "
+                    "ON md.revision_id=m.id AND md.scope_id=m.scope_id "
+                    "LEFT JOIN memory_evidence_state es "
+                    "ON es.scope_id=m.scope_id AND es.memory_id=m.memory_id "
+                    "WHERE m.scope_id=:s AND m.memory_id=:id "
+                    "ORDER BY m.revision DESC LIMIT 1"
+                ),
+                {"s": scope, "id": memory_id},
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            raise ValueError("memory.not_found")
+        if not memory_visible(connection, row["id"]):
+            raise PermissionError("memory.not_visible")
+        if int(row["revision"]) != expected_revision:
+            raise ValueError("memory.revision_conflict")
+        from shiros.operational_logs import (
+            extract_verified_object_refs,
+            record_evidence_state,
+        )
+
+        refs = extract_verified_object_refs(
+            connection,
+            scope,
+            row["text"],
+            list(row["source_records"] or []),
+            exclude_memory_id=memory_id,
+        )
+        kept_stability = cast(Stability, stability or row["stability"])
+        previous_level = f"E{rank_of(row['fact_level'], bool(row['verified']))}"
+        record_evidence_state(
+            connection,
+            scope,
+            memory_id,
+            actor,
+            level=level,
+            verified=verified,
+            confidence=confidence,
+            stability=kept_stability,
+            superseded_by=row["superseded_by"],
+            disputed=bool(row["disputed"]),
+            evidence_refs=refs,
+            reason=reason.strip() or "mcp_evidence_update",
+        )
+        audit(connection, actor, scope, memory_id, "edit")
+        return {
+            "memory_id": str(memory_id),
+            "revision": expected_revision,
+            "status": "applied",
+            "previous_level": previous_level,
+            "granted_level": code,
+            "verified": verified,
+            "stability": kept_stability,
+            "evidence": label(
+                level,
+                verified,
+                row["observed_at"],
+                kept_stability,
+                row["superseded_by"],
+            ),
+        }
 
 
 def rename_memory(

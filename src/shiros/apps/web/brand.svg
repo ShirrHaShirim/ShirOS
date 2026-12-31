@@ -1,11 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" role="img" aria-label="ShirOS — שׁ">
   <defs>
-    <linearGradient id="ink" x2="1" y2="1"><stop stop-color="#263c51"/><stop offset="1" stop-color="#101923"/></linearGradient>
-    <linearGradient id="gold" x2="1" y2="1"><stop stop-color="#fff0bd"/><stop offset="1" stop-color="#cda66e"/></linearGradient>
+    <linearGradient id="seal-ink" x1="56" y1="32" x2="456" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1F2129" />
+      <stop offset="55%" stop-color="#14151A" />
+      <stop offset="100%" stop-color="#0E0F13" />
+    </linearGradient>
+    <radialGradient id="shin-dot" cx="386" cy="86" r="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EE5E54" />
+      <stop offset="65%" stop-color="#D4403A" />
+      <stop offset="100%" stop-color="#B52E2A" />
+    </radialGradient>
   </defs>
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#ink)"/>
-  <circle cx="256" cy="256" r="181" fill="none" stroke="#a98862" stroke-opacity=".28" stroke-width="2"/>
-  <path d="M 331 157 C 265 113 170 146 173 210 C 176 251 229 255 266 270 C 327 295 349 335 305 367 C 268 394 211 383 181 357" fill="none" stroke="url(#gold)" stroke-width="30" stroke-linecap="round"/>
-  <path d="M 368 99 L 376 121 L 398 129 L 376 137 L 368 159 L 360 137 L 338 129 L 360 121 Z" fill="#f7e4ad"/>
-  <path d="M 114 279 L 114 324 M 133 268 L 133 335 M 152 286 L 152 317" stroke="#b2d0cd" stroke-width="7" stroke-linecap="round"/>
+
+  <!-- Sculpted obsidian seal with crisp outer rim & fine inner ivory cartouche -->
+  <rect x="14" y="14" width="484" height="484" rx="116" fill="url(#seal-ink)" stroke="#FAF8F4" stroke-opacity="0.22" stroke-width="6" />
+  <rect x="34" y="34" width="444" height="444" rx="96" stroke="#FAF8F4" stroke-opacity="0.14" stroke-width="3.5" />
+
+  <!--
+    Refined Ashurit Hebrew Shin (שׁ) — initial of Shir (שׁיר):
+    Broad-nib calligraphic crowns, open counter-space for crisp legibility from 16px favicon to 512px emblem,
+    sweeping right bowl and grounded horizontal base bar.
+  -->
+  <path fill="#FAF8F4" d="
+    M 92 154
+    L 101 130
+    L 178 130
+    C 172 180 171 246 176 302
+    L 234 174
+    C 231 161 223 155 212 153
+    L 221 130
+    L 298 130
+    L 216 322
+    C 210 336 206 346 204 350
+    L 294 350
+    C 338 350 362 325 366 268
+    C 369 220 362 182 350 158
+    C 344 155 336 153 324 152
+    L 333 130
+    L 410 130
+    C 419 174 421 226 414 278
+    C 403 362 360 404 286 404
+    L 160 404
+    C 134 404 121 389 119 361
+    C 114 294 113 224 118 174
+    C 115 161 106 156 92 154
+    Z
+  " />
+
+  <!-- Nekudat ha-Shin (upper-right dot of שׁ) in luminous cinnabar vermilion -->
+  <circle cx="394" cy="94" r="24" fill="url(#shin-dot)" />
 </svg>

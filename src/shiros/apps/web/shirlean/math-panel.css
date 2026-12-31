@@ -1,0 +1,224 @@
+@import url("./cycle-panel.css");
+@import url("./axis-panel.css");
+@import url("./table-panel.css");
+/* Mounted under .sl-studio so the dialog follows the current academic theme. */
+.sl-studio dialog.sl-math-dialog {
+  --mp-rule:var(--kba-rule,color-mix(in srgb,var(--ink) 14%,var(--paper)));
+  --mp-strong:var(--kba-rule-strong,color-mix(in srgb,var(--ink) 23%,var(--paper)));
+  --mp-tint:var(--kba-wash,color-mix(in srgb,var(--ink) 4%,var(--paper)));
+  position:fixed; inset:0; margin:auto; padding:0;
+  width:min(1100px,calc(100vw - 44px)); max-width:none;
+  height:min(818px,calc(100vh - 44px)); height:min(818px,calc(100dvh - 44px)); max-height:none;
+  min-width:0; overflow:hidden; border:1px solid var(--mp-strong); border-radius:13px;
+  background:var(--paper); color:var(--ink); box-shadow:var(--kba-shadow-float,0 20px 80px #0003);
+  font:inherit; font-size:13px; line-height:1.6; text-align:left; overflow-wrap:anywhere;
+}
+.sl-studio .sl-math-dialog:not([open]) { display:none; }
+.sl-studio .sl-math-dialog[open] { display:flex; flex-direction:column; }
+.sl-studio dialog.sl-math-dialog::backdrop { background:rgba(15,24,28,.37); }
+.sl-studio .sl-math-dialog :is(h2,p,figure,pre,details) { margin:0; padding:0; }
+.sl-studio .sl-math-dialog :is(button,summary,select,textarea,pre):focus-visible {
+  outline:2px solid var(--accent); outline-offset:-2px;
+}
+.sl-studio .sl-math-dialog :is(.sl-math-head,.sl-math-actions,.sl-math-go,.sl-math-nav,.sl-math-foot,.sl-math-row) {
+  display:flex; align-items:center; gap:8px; min-width:0;
+}
+.sl-studio .sl-math-dialog :is(.sl-math-head,.sl-math-go,.sl-math-foot,.sl-math-row) { justify-content:space-between; }
+.sl-studio .sl-math-dialog .sl-math-head {
+  flex:none; padding:13px 21px; border-bottom:1px solid var(--mp-rule); background:var(--paper);
+  position:relative; z-index:2;
+}
+.sl-studio .sl-math-dialog .sl-math-title {
+  font:600 20px/1.4 var(--kba-serif,serif); color:var(--ink); letter-spacing:.02em;
+}
+.sl-studio .sl-math-dialog .sl-math-title:focus { outline:none; }
+.sl-studio .sl-math-dialog .sl-math-actions { flex:none; }
+.sl-studio .sl-math-dialog :is(.sl-math-button,.sl-math-primary,.sl-math-sample,.sl-math-export>summary,.sl-math-picker) {
+  border:1px solid var(--mp-strong); border-radius:7px; padding:6px 12px;
+  background-color:var(--paper); color:var(--ink); font:inherit; font-size:13px;
+  line-height:1.45; min-height:33px; height:auto; margin:0; white-space:nowrap; box-shadow:none;
+}
+.sl-studio .sl-math-dialog button.sl-math-primary {
+  background:var(--accent); border-color:transparent; color:white; font-weight:600; min-width:106px;
+}
+:is([data-color-mode=dark],[data-theme=graphite]) .sl-studio .sl-math-dialog button.sl-math-primary { color:var(--paper); }
+.sl-studio .sl-math-dialog :is(.sl-math-button,.sl-math-download,.sl-math-sample,.sl-math-export>summary):hover:not(:disabled) {
+  background:var(--mp-tint); color:var(--ink);
+}
+.sl-studio .sl-math-dialog .sl-math-primary:hover { filter:brightness(.94); }
+.sl-studio .sl-math-dialog .sl-math-export { position:relative; }
+.sl-studio .sl-math-dialog .sl-math-export>summary { list-style:none; }
+.sl-studio .sl-math-dialog .sl-math-export>summary::-webkit-details-marker { display:none; }
+.sl-studio .sl-math-dialog .sl-math-export>summary::after { content:"⌄"; margin-left:6px; }
+.sl-studio .sl-math-dialog .sl-math-menu {
+  position:absolute; right:0; top:calc(100% + 5px); width:max-content; max-width:calc(100vw - 115px);
+  padding:4px; border:1px solid var(--mp-strong); border-radius:8px; background:var(--paper);
+  box-shadow:var(--kba-shadow-float,0 8px 30px #0002);
+}
+.sl-studio .sl-math-dialog .sl-math-download {
+  display:block; width:100%; padding:8px 12px; font-size:13px; text-align:left; white-space:normal;
+}
+.sl-studio .sl-math-dialog .sl-math-body {
+  display:grid; flex:1; min-height:0; min-width:0; align-items:stretch;
+  grid-template-columns:minmax(0,43fr) minmax(0,57fr); overflow:auto; overscroll-behavior:contain;
+}
+.sl-studio .sl-math-dialog :is(.sl-math-edit,.sl-math-output) {
+  display:flex; flex-direction:column; gap:12px; min-width:0; padding:18px 21px 20px;
+}
+.sl-studio .sl-math-dialog .sl-math-edit { border-right:1px solid var(--mp-rule); }
+.sl-studio .sl-math-dialog .sl-math-examples {
+  display:flex; flex-wrap:wrap; gap:6px;
+}
+.sl-studio .sl-math-dialog .sl-math-sample {
+  font-size:12px; border-color:var(--mp-rule); background:transparent; min-height:31px; padding:5px 10px;
+}
+.sl-studio .sl-math-dialog .sl-math-sample[aria-pressed=true] {
+  color:var(--accent); font-weight:600; background:var(--sl-highlight);
+  border-color:color-mix(in srgb,var(--accent) 48%,var(--paper));
+}
+.sl-studio .sl-math-dialog .sl-math-label { display:block; width:100%; margin:0; font:inherit; color:var(--ink); }
+.sl-studio .sl-math-dialog .sl-math-label>span { display:block; font-weight:600; margin-bottom:6px; }
+.sl-studio .sl-math-dialog textarea.sl-math-input {
+  display:block; width:100%; max-width:none; min-width:0; min-height:90px; max-height:36vh;
+  margin:0; padding:10px 11px; resize:vertical; color:var(--ink); caret-color:var(--ink);
+  background:var(--mp-tint); border:1px solid var(--mp-strong); border-radius:7px;
+  box-shadow:none; font:400 14px/1.65 var(--sl-code); white-space:pre-wrap; overflow-wrap:anywhere;
+  letter-spacing:normal; tab-size:2; text-align:left;
+}
+.sl-studio .sl-math-dialog :is(.sl-math-note,.sl-math-muted,.sl-math-link) {
+  color:var(--sl-faint); font-size:12.5px; font-weight:400; line-height:1.65;
+}
+.sl-studio .sl-math-dialog .sl-math-help>summary {
+  width:fit-content; color:var(--accent); font-size:12.5px; padding:1px 0;
+}
+.sl-studio .sl-math-dialog .sl-math-help>:not(summary) { margin-top:7px; }
+.sl-studio .sl-math-dialog code.sl-math-syntax { display:block; font-size:13px; line-height:1.7; }
+.sl-studio .sl-math-dialog .sl-math-hint { border-left:2px solid var(--mp-strong); padding-left:10px; }
+.sl-studio .sl-math-dialog :is(.sl-math-trees,.sl-math-outcome) {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px;
+}
+.sl-studio .sl-math-dialog .sl-math-figure {
+  min-width:0; display:flex; flex-direction:column; align-items:stretch; gap:6px;
+  border-top:1px solid var(--mp-rule); padding:10px 0 0; color:var(--ink);
+}
+.sl-studio .sl-math-dialog .sl-math-figure :is(.sl-math-given,.sl-math-tree) {
+  display:block; max-height:140px; overflow:auto; font-size:13.5px; line-height:1.55;
+  word-break:normal; white-space:pre-wrap; overflow-wrap:anywhere; scrollbar-width:thin;
+}
+.sl-studio .sl-math-dialog .sl-math-given { color:var(--sl-faint); }
+.sl-studio .sl-math-dialog .sl-math-figure svg {
+  display:block; max-width:100%; height:auto; margin:4px auto 0; flex:none;
+}
+.sl-studio .sl-math-dialog .sl-math-figure path { fill:none; stroke:var(--sl-faint); stroke-width:1.05; }
+.sl-studio .sl-math-dialog .sl-math-figure circle { stroke:var(--mp-strong); fill:var(--paper); stroke-width:1.3; }
+.sl-studio .sl-math-dialog .sl-math-figure circle[data-kind=x] { fill:var(--sl-highlight); stroke:var(--accent); }
+.sl-studio .sl-math-dialog .sl-math-figure circle[data-kind=O] { fill:var(--mp-tint); }
+.sl-studio .sl-math-dialog .sl-math-figure text { font:600 14px var(--sl-code); fill:var(--ink); }
+.sl-studio .sl-math-dialog .sl-math-status { color:var(--sl-faint); font-size:13px; }
+.sl-studio .sl-math-dialog .sl-math-status[data-state=ok] { color:var(--sl-good); }
+.sl-studio .sl-math-dialog .sl-math-status[data-state=error] { color:var(--sl-bad); white-space:pre-wrap; }
+.sl-studio .sl-math-dialog .sl-math-report { display:grid; grid-template-columns:minmax(0,1fr); gap:9px; }
+.sl-studio .sl-math-dialog .sl-math-outcome {
+  padding:8px 13px; background:var(--mp-tint); border-radius:7px; gap:0;
+}
+.sl-studio .sl-math-dialog .sl-math-outcome>div {
+  display:flex; align-items:baseline; flex-wrap:wrap; gap:3px 12px; min-width:0;
+}
+.sl-studio .sl-math-dialog .sl-math-outcome>div+div { padding-left:13px; border-left:1px solid var(--mp-strong); }
+.sl-studio .sl-math-dialog .sl-math-outcome strong { font-size:15px; color:var(--ink); }
+.sl-studio .sl-math-dialog .sl-math-records { max-height:145px; overflow:auto; scrollbar-width:thin; }
+.sl-studio .sl-math-dialog table.sl-math-table {
+  width:100%; border-collapse:collapse; table-layout:fixed; margin:0; font:inherit;
+  font-size:12.5px; line-height:1.45; font-variant-numeric:tabular-nums;
+}
+.sl-studio .sl-math-dialog .sl-math-table :is(th,td) {
+  text-align:right; padding:5px 7px; font-weight:400; white-space:normal; overflow-wrap:anywhere;
+  border:0; border-bottom:1px solid var(--mp-rule); color:inherit; background:transparent;
+}
+.sl-studio .sl-math-dialog .sl-math-table th:first-child { width:40%; text-align:left; }
+.sl-studio .sl-math-dialog .sl-math-table thead th { position:sticky; top:0; background:var(--paper); color:var(--sl-faint); }
+.sl-studio .sl-math-dialog .sl-math-table tbody th { font-family:var(--sl-code); }
+.sl-studio .sl-math-dialog .sl-math-table tr[data-diff] td:last-child { color:var(--sl-bad); font-weight:600; }
+.sl-studio .sl-math-dialog .sl-math-step {
+  display:flex; flex:1; min-width:0; flex-direction:column; gap:10px;
+}
+.sl-studio .sl-math-dialog .sl-math-nav .sl-math-button { flex:none; }
+.sl-studio .sl-math-dialog .sl-math-picker {
+  flex:1; width:auto; min-width:0; max-width:none; padding-right:25px; text-overflow:ellipsis;
+}
+.sl-studio .sl-math-dialog .sl-math-rule { display:block; margin-bottom:3px; font-size:14px; }
+.sl-studio .sl-math-dialog pre.sl-math-source {
+  display:block; min-height:192px; height:220px; min-width:0; flex:1 0 192px; overflow:auto;
+  margin:0; padding:12px 13px; background:var(--mp-tint); color:var(--ink);
+  border:1px solid var(--mp-rule); border-radius:7px; box-shadow:none;
+  font:400 13px/1.7 var(--sl-code); tab-size:2; white-space:pre-wrap; overflow-wrap:anywhere;
+  letter-spacing:normal; text-align:left; scrollbar-width:thin;
+}
+.sl-studio .sl-math-dialog .sl-math-mark {
+  background:color-mix(in srgb,var(--accent) 15%,var(--paper)); color:var(--ink);
+  font:inherit; outline:1px solid color-mix(in srgb,var(--accent) 20%,var(--paper));
+}
+.sl-studio .sl-math-dialog .sl-math-foot .sl-math-link {
+  padding:6px 3px; text-decoration:underline; text-underline-offset:4px; color:var(--accent);
+}
+#kb-view .sl-studio .sl-math-dialog :is(.sl-math-input,.sl-math-source,.sl-math-mark,.sl-math-figure text,.sl-math-table tbody th) {
+  font-family:var(--sl-code)!important;
+}
+#kb-view .sl-studio .sl-math-dialog .sl-math-title { font-family:var(--kba-serif)!important; }
+@media (max-width:930px) {
+  .sl-studio .sl-math-dialog :is(.sl-math-edit,.sl-math-output) { padding:14px; }
+  .sl-studio .sl-math-dialog .sl-math-head { padding:12px 14px; }
+  .sl-studio .sl-math-dialog .sl-math-sample { padding-inline:8px; }
+}
+@media (max-width:780px) {
+  .sl-studio dialog.sl-math-dialog {
+    width:calc(100vw - 20px); height:calc(100vh - 22px); height:calc(100dvh - 22px); border-radius:10px;
+  }
+  .sl-studio .sl-math-dialog .sl-math-body {
+    display:block; padding-bottom:env(safe-area-inset-bottom,0px);
+  }
+  .sl-studio .sl-math-dialog .sl-math-edit { border-right:0; border-bottom:1px solid var(--mp-rule); gap:10px; }
+  .sl-studio .sl-math-dialog .sl-math-output { gap:10px; }
+  .sl-studio .sl-math-dialog .sl-math-title { font-size:18px; }
+  .sl-studio .sl-math-dialog textarea.sl-math-input { font-size:16px; line-height:1.5; }
+  .sl-studio .sl-math-dialog .sl-math-picker { font-size:14px; }
+  .sl-studio .sl-math-dialog pre.sl-math-source { flex:0 0 clamp(220px,39vh,420px); }
+  .sl-studio .sl-math-dialog :is(.sl-math-button,.sl-math-primary,.sl-math-export>summary,.sl-math-picker) {
+    min-height:36px; padding:7px 10px;
+  }
+  .sl-studio .sl-math-dialog .sl-math-nav { gap:5px; }
+  .sl-studio .sl-math-dialog .sl-math-nav .sl-math-picker { padding-right:19px; }
+}
+@media (max-width:425px) {
+  .sl-studio .sl-math-dialog :is(.sl-math-edit,.sl-math-output) { padding:12px; }
+  .sl-studio .sl-math-dialog .sl-math-head { padding:10px 12px; gap:5px; }
+  .sl-studio .sl-math-dialog .sl-math-actions { gap:5px; }
+  .sl-studio .sl-math-dialog .sl-math-title { font-size:16px; letter-spacing:0; }
+  .sl-studio .sl-math-dialog .sl-math-examples { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .sl-studio .sl-math-dialog .sl-math-sample { font-size:13px; min-height:34px; }
+  .sl-studio .sl-math-dialog .sl-math-table :is(th,td) { padding-inline:3px; }
+  .sl-studio .sl-math-dialog .sl-math-outcome>div { flex-direction:column; }
+  .sl-studio .sl-math-dialog .sl-math-figure :is(.sl-math-tree,.sl-math-given) { font-size:13px; }
+  .sl-studio .sl-math-dialog .sl-math-nav .sl-math-button { padding-inline:7px; }
+  .sl-studio .sl-math-dialog .sl-math-picker { padding-inline:5px 18px; font-size:12.5px; }
+}
+@media (forced-colors:active) {
+  .sl-studio .sl-math-dialog .sl-math-figure :is(path,circle) { stroke:CanvasText; }
+  .sl-studio .sl-math-dialog .sl-math-mark { outline:2px solid Highlight; }
+}
+
+.sl-studio .sl-math-dialog .sl-math-table-root[hidden]{display:none}
+@media(max-width:405px){.sl-studio .sl-math-dialog .sl-math-actions :is(button.sl-math-button,.sl-math-export>summary){padding-inline:6px;font-size:12px}}
+
+.sl-studio .sl-math-dialog .sl-math-head .sl-math-actions{flex-wrap:wrap}
+@media(max-width:600px){
+ .sl-studio .sl-math-dialog .sl-math-head{flex-wrap:wrap;gap:7px;padding:10px 12px}
+ .sl-studio .sl-math-dialog .sl-math-head .sl-math-actions{width:100%;gap:5px}
+ .sl-studio .sl-math-dialog .sl-math-head .sl-math-actions>.sl-math-button:last-child{margin-left:auto}
+}
+@media(max-width:385px){
+ .sl-studio .sl-math-dialog .sl-math-head .sl-math-actions :is(button.sl-math-button,.sl-math-export>summary){font-size:12px;padding-inline:5px;letter-spacing:0}
+}
+
+@media(max-width:780px){.sl-studio .sl-math-dialog .sl-math-head{flex-wrap:wrap;gap:7px}.sl-studio .sl-math-dialog .sl-math-head .sl-math-actions{width:100%;gap:5px}.sl-studio .sl-math-dialog .sl-math-head .sl-math-actions>.sl-math-button:last-child{margin-left:auto}}
+@media(max-width:385px){.sl-studio .sl-math-dialog .sl-math-head .sl-math-actions{gap:3px}.sl-studio .sl-math-dialog .sl-math-head .sl-math-actions :is(button.sl-math-button,.sl-math-export>summary){font-size:11.5px;padding-inline:4px}}

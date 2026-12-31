@@ -1,0 +1,175 @@
+/* Personal archives share the library reader. An empty reading pane must not
+   take half of a narrow screen while the user is browsing the list. */
+#library-view.personal-archive-view > .page-heading {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  gap: 10px;
+}
+#library-view.personal-archive-view .library-searchbox {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+#library-view.personal-archive-view .heading-actions {
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+#library-view.personal-archive-view > .toolbar {
+  align-items: center;
+  flex-flow: row nowrap;
+  gap: 8px;
+}
+#library-view.personal-archive-view .people-filters:not([hidden]) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  overscroll-behavior-inline: contain;
+}
+#library-view.personal-archive-view .people-filters button {
+  flex: none;
+  white-space: nowrap;
+}
+#library-view.personal-archive-view #library-sidebar-toggle { flex: none; }
+#library-view.personal-archive-view #library-list-return { display: none; }
+
+@media (max-width: 850px) {
+  #library-view.personal-archive-view:has(#library-detail[data-memory-id]) {
+    & .library-layout { display: flex; flex-direction: column; }
+    & :is(#library-browser, #library-sidebar-toggle) { display: none; }
+    & #library-detail { flex: 1; min-height: 0; max-height: none; overflow-y: auto; }
+    & #library-list-return {
+      display: inline-flex; align-items: center; white-space: nowrap; flex: none;
+    }
+  }
+  #library-view.personal-archive-view:not(:has(#library-detail[data-memory-id], .memory-sidebar-collapsed)) {
+    & .library-layout { grid-template-rows: minmax(0, 1fr); }
+    & .library-browser, & .library-results { height: 100%; max-height: none; }
+    & #library-detail, & #library-sidebar-toggle { display: none; }
+    & > .toolbar:not(:has(.people-filters:not([hidden]))) { display: none; }
+  }
+  #library-view.personal-archive-view .library-layout {
+    min-height: 0;
+    height: auto;
+    flex: 1;
+  }
+  #library-view.personal-archive-view .people-filters button { padding-inline: 9px; }
+  #library-view.personal-archive-view .people-filters { gap: 2px; }
+}
+@media (max-width: 755px) {
+  #personal-navigation:not(.hidden) {
+    flex-wrap: wrap;
+    gap: 2px;
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+  }
+  #personal-navigation button {
+    padding: 7px 10px !important;
+    flex: 1 1 auto;
+  }
+  #library-view.personal-archive-view .heading-actions button {
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 445px) {
+  #personal-navigation:not(.hidden) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #personal-navigation button { padding-inline: 2px !important; white-space: normal; }
+  #personal-navigation #private-space-open { grid-column: span 2; }
+  #library-view.personal-archive-view .library-searchbox kbd { display: none; }
+  #library-view.personal-archive-view:not(:has(#library-detail[data-memory-id])) .people-filters {
+    flex-wrap: wrap;
+  }
+  #library-view.personal-archive-view .people-filters button { padding-inline: 7px; }
+}
+
+/* Keep account values and dates together, including when the sidebar is open. */
+#finance-view {
+  container: ledger / inline-size;
+  min-width: 0;
+}
+#finance-view .finance-entry-title { flex-wrap: wrap; gap: 4px 10px; }
+#finance-view time { white-space: nowrap; font-size: 11px; }
+#finance-view .finance-entry-title strong, #finance-view .finance-account-heading strong {
+  overflow-wrap: anywhere;
+}
+#finance-view .finance-entry-copy p { font-size: 12px; line-height: 1.65; }
+#finance-view .finance-entry-actions button, #finance-view .finance-account-heading button {
+  font-size: 12px;
+  min-height: 32px;
+  padding-inline: 6px;
+  white-space: nowrap;
+  border-radius: 6px;
+}
+#finance-view .finance-entry-actions button:hover { background: var(--soft); }
+#finance-view .finance-entry-actions button:last-child:hover { color: var(--danger); }
+#finance-view .finance-month-menu {
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+#finance-view .finance-toolbar .finance-field { max-width: min(290px, 33%); }
+#finance-view .finance-toolbar .finance-select { min-width: 0; }
+#finance-view .finance-toolbar .review-mode-picker-label {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+@container ledger (max-width: 740px) {
+  #finance-view .finance-toolbar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0,1fr));
+    gap: 8px;
+  }
+  #finance-view .finance-toolbar > .finance-field,
+  #finance-view .finance-toolbar > .finance-month-trigger {
+    grid-column: span 2;
+    max-width: none;
+    min-width: 0;
+    gap: 6px;
+  }
+  #finance-view .finance-toolbar > button:nth-last-child(3) { margin-inline: 0; }
+  #finance-view .finance-heading-actions { grid-column: span 2; }
+  #finance-view .finance-heading-actions button { flex: 1 1 0; }
+  #finance-view .finance-toolbar button { padding-inline: 6px; white-space: nowrap; }
+  #finance-view .finance-toolbar .finance-month-trigger { padding-inline: 11px; }
+  #finance-view .finance-balance-grid { gap: 8px; }
+  #finance-view .finance-balance {
+    flex-basis: calc(50% - 4px);
+    min-width: 0;
+    padding: 13px;
+    gap: 7px;
+  }
+  #finance-view .finance-balance > strong {
+    font-size: clamp(15px, 4cqi, 20px);
+    overflow-wrap: anywhere;
+  }
+  #finance-view .finance-entry {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    gap: 8px;
+    padding-block: 13px;
+  }
+  #finance-view .finance-entry-copy { grid-column: 1 / -1; }
+  #finance-view .finance-entry-title { justify-content: space-between; }
+  #finance-view .finance-entry-actions { gap: 2px; }
+  #finance-view .finance-entry > strong { white-space: normal; overflow-wrap: anywhere; }
+}
+@media (max-width: 970px), (max-height: 580px) {
+  #finance-view { overflow: auto; gap: 12px; }
+  #finance-view .finance-workspace {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    overflow: visible;
+  }
+  #finance-view .finance-ledger-list { flex: auto; max-height: min(60dvh, 520px); }
+  #finance-view .finance-ledger, #finance-view .finance-accounts { min-height: auto; overflow: visible; }
+}
+@container ledger (max-width: 365px) {
+  #finance-view .finance-toolbar { gap: 6px; }
+  #finance-view .finance-toolbar button, #finance-view .finance-browse > button { font-size: 12px; }
+  #finance-view .finance-toolbar .finance-select { gap: 5px; }
+  #finance-view .finance-balance { padding-inline: 8px; }
+  #finance-view .finance-browse .finance-field { min-width: 0; width: 100%; }
+}

@@ -65,6 +65,8 @@ def main() -> None:
             "typecheck",
             "migrate",
             "db-health",
+            "rag-index",
+            "rag-status",
             "demo",
             "memory-demo",
             "review-init",
@@ -76,6 +78,8 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--locale", choices=[locale.value for locale in Locale], default="zh-CN")
     parser.add_argument("--scope")
+    parser.add_argument("--retry-files", action="store_true",
+                        help="Retry incomplete PDF and file extraction with rag-index")
     parser.add_argument(
         "--reuse-session",
         action="store_true",
@@ -113,7 +117,7 @@ def main() -> None:
             if not 1024 <= args.port <= 65535:
                 raise ValueError("port.invalid")
             token = start_session(args.port, reuse=args.reuse_session)
-            app = create_workbench(engine, identity, scope, args.port, token)
+            app = create_workbench(engine, identity, scope, args.port, token, warm=True)
             uvicorn.run(app, host="127.0.0.1", port=args.port, access_log=False)
         finally:
             engine.dispose()
@@ -175,6 +179,35 @@ def main() -> None:
             )
             raise SystemExit(1) from None
         print("Migration complete")
+    elif args.command in {"rag-index", "rag-status"}:
+        import json
+        from time import sleep
+
+        from shiros.rag_files import file_status, index_files
+        from shiros.rag_index import index_pending, index_status
+
+        engine = make_engine(Settings().database_url())
+        scope = UUID(args.scope) if args.scope else None
+        try:
+            if args.command == "rag-index":
+                if args.retry_files:
+                    from shiros.rag_files import retry_files
+
+                    retry_files(engine, scope)
+                while True:
+                    batch = index_pending(engine, scope=scope)
+                    if batch["busy"]:
+                        sleep(1)
+                    elif not batch["documents_processed"] and not batch["obsolete_removed"]:
+                        break
+                while (count := index_files(engine, scope)) != 0:
+                    if count < 0:
+                        sleep(1)
+            status = index_status(engine, scope=scope)
+            status["file"] = file_status(engine, scope)
+            print(json.dumps(status, ensure_ascii=False))
+        finally:
+            engine.dispose()
     elif args.command == "db-health":
         engine = None
         try:

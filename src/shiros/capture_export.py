@@ -188,7 +188,7 @@ def import_export(engine: Engine, actor: UUID, scope: UUID, value: FileRequest) 
     service = CaptureService(engine, actor, scope)
     try:
         with engine.begin() as c:
-            lock_writes(c)
+            lock_writes(c, scope)
             DatabasePermissions(c).require(actor, scope, "admin")
             if c.scalar(
                 text(

@@ -351,3 +351,245 @@ def test_save_patch_preserves_work_classification_and_catalogue_assignments(
     )["item"]
     assert moved["catalog_assignments"][0]["category_code"] == "chamber.string-quartets"
     assert history() == history_before + 1
+
+
+@pytest.mark.integration
+def test_profile_patch_preserves_exact_legacy_values_and_absence(
+    db_engine: Engine, tmp_path: Path
+) -> None:
+    import json
+
+    s = service(db_engine, tmp_path)
+    work = run(s, "save", object={"kind": "work", "title": "Profile patch work"})["item"]
+    original = {
+        "description": "old",
+        "aliases": [],
+        "born_on": None,
+        "country": None,
+        "unknown_legacy": None,
+        "personal_notes": "keep",
+    }
+    with db_engine.begin() as c:
+        c.execute(
+            text("UPDATE music_profiles SET data=CAST(:data AS jsonb) WHERE id=:id"),
+            {"data": json.dumps(original), "id": work["id"]},
+        )
+    edited = run(
+        s,
+        "save",
+        id=work["id"],
+        revision=work["revision"],
+        object={"description": "new", "aliases": ["new alias"]},
+    )["item"]
+    with db_engine.connect() as c:
+        saved = c.scalar(text("SELECT data FROM music_profiles WHERE id=:id"), {"id": work["id"]})
+    assert saved == {**original, "description": "new", "aliases": ["new alias"]}
+    assert "medium" not in saved
+    cleared = run(
+        s,
+        "save",
+        id=work["id"],
+        revision=edited["revision"],
+        object={"aliases": [], "description": ""},
+    )["item"]
+    with db_engine.connect() as c:
+        saved = c.scalar(text("SELECT data FROM music_profiles WHERE id=:id"), {"id": work["id"]})
+    assert saved == {**original, "description": "", "aliases": []}
+    assert cleared["personal_notes"] == "keep"
+
+
+@pytest.mark.integration
+def test_track_save_preserves_raw_profile_and_review(db_engine: Engine, tmp_path: Path) -> None:
+    import json
+
+    s = service(db_engine, tmp_path)
+    audio = recording(s)
+    release = run(
+        s,
+        "save",
+        object={
+            "kind": "release",
+            "title": "Profile patch release",
+            "relations": [{"object_id": audio["id"], "role": "recording"}],
+            "tracks": [{"title": "Profile patch track", "position": 1}],
+        },
+    )["item"]
+    track = run(s, "detail", id=release["tracks"][0]["id"])["item"]
+    release = run(
+        s,
+        "review-history-add",
+        id=release["id"],
+        revision=release["revision"],
+        rating=5,
+        comment="keep review",
+        historical_date="2026-01-01",
+    )["item"]
+    original = {
+        "description": "old",
+        "personal_notes": "keep",
+        "roles": [],
+        "medium": "",
+        "aliases": [],
+        "born_on": None,
+        "country": "",
+        "died_on": None,
+        "edition": "",
+        "work_form": "",
+        "founded_on": "",
+        "composed_on": "",
+        "music_class": "",
+        "released_on": None,
+        "dissolved_on": "",
+        "official_url": "",
+        "recording_history": "",
+        "unknown_legacy": None,
+    }
+    with db_engine.begin() as c:
+        c.execute(
+            text("UPDATE music_profiles SET data=CAST(:data AS jsonb) WHERE id=:id"),
+            {"data": json.dumps(original), "id": track["id"]},
+        )
+    run(
+        s,
+        "track-save",
+        id=track["id"],
+        revision=track["revision"],
+        track={"title": track["title"], "position": 1, "description": ""},
+    )["item"]
+    with db_engine.connect() as c:
+        saved = c.scalar(text("SELECT data FROM music_profiles WHERE id=:id"), {"id": track["id"]})
+    assert saved == {**original, "description": ""}
+    assert "lyrics" not in saved
+    after_release = run(s, "detail", id=release["id"])["item"]
+    assert after_release["rating"] == release["rating"]
+    assert after_release["reviews"] == release["reviews"]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "dates",
+    [
+        {"born_on": "", "died_on": "", "released_on": ""},
+        {"born_on": None, "released_on": ""},
+    ],
+)
+def test_patch_preserves_legacy_empty_date_representations(
+    db_engine: Engine, tmp_path: Path, dates: dict[str, Any]
+) -> None:
+    import json
+
+    s = service(db_engine, tmp_path)
+    person = run(s, "save", object={"kind": "person", "title": "Synthetic composer"})["item"]
+    work = run(
+        s,
+        "save",
+        object={
+            "kind": "work",
+            "title": "Legacy date work",
+            "relations": [{"object_id": person["id"], "role": "composer"}],
+        },
+    )["item"]
+    original = {
+        "description": "before",
+        **dates,
+        "personal_notes": "preserved",
+        "custom": [],
+    }
+    with db_engine.begin() as c:
+        c.execute(
+            text("UPDATE music_profiles SET data=CAST(:data AS jsonb) WHERE id=:id"),
+            {"id": work["id"], "data": json.dumps(original)},
+        )
+    updated = run(
+        s, "save", id=work["id"], revision=work["revision"], object={"description": "after"}
+    )["item"]
+    with db_engine.connect() as c:
+        profile = c.scalar(text("SELECT data FROM music_profiles WHERE id=:id"), {"id": work["id"]})
+    assert profile == {**original, "description": "after"}
+    assert "aliases" not in profile
+    assert [(r["object_id"], r["role"]) for r in updated["relations"]] == [
+        (person["id"], "composer")
+    ]
+    assert updated["reviews"] == work["reviews"] and updated["rating"] == work["rating"]
+    with pytest.raises(ValidationError):
+        run(s, "save", id=work["id"], revision=updated["revision"], object={"born_on": ""})
+    with db_engine.begin() as c:
+        c.execute(
+            text(
+                "UPDATE music_profiles SET data=jsonb_set(data, '{born_on}', '\"bad\"') "
+                "WHERE id=:id"
+            ),
+            {"id": work["id"]},
+        )
+    with pytest.raises(ValidationError):
+        run(s, "save", id=work["id"], revision=updated["revision"], object={"description": "again"})
+
+
+@pytest.mark.integration
+def test_recording_patch_preserves_legacy_work_class_fields(
+    db_engine: Engine, tmp_path: Path
+) -> None:
+    import json
+
+    s = service(db_engine, tmp_path)
+    work = run(s, "save", object={"kind": "work", "title": "Legacy class work"})["item"]
+    rec = run(
+        s,
+        "save",
+        object={
+            "kind": "recording",
+            "title": "Wrong title",
+            "relations": [
+                {"object_id": work["id"], "role": "work", "source_text": "keep evidence"}
+            ],
+        },
+    )["item"]
+    rec = run(
+        s,
+        "review-history-add",
+        id=rec["id"],
+        revision=rec["revision"],
+        rating=5,
+        comment="keep review",
+        historical_date="2026-01-01",
+    )["item"]
+    with db_engine.begin() as c:
+        c.execute(
+            text("UPDATE music_profiles SET data=data || CAST(:extra AS jsonb) WHERE id=:id"),
+            {
+                "id": rec["id"],
+                "extra": json.dumps(
+                    {
+                        "music_class": "classical",
+                        "music_classes": ["classical"],
+                        "legacy_marker": None,
+                    }
+                ),
+            },
+        )
+    with db_engine.connect() as c:
+        before = c.scalar(text("SELECT data FROM music_profiles WHERE id=:id"), {"id": rec["id"]})
+    updated = run(
+        s, "save", id=rec["id"], revision=rec["revision"], object={"title": "Correct title"}
+    )["item"]
+    with db_engine.connect() as c:
+        after = c.scalar(text("SELECT data FROM music_profiles WHERE id=:id"), {"id": rec["id"]})
+    assert after == before
+    assert updated["relations"] == rec["relations"]
+    assert updated["rating"] == rec["rating"] and updated["reviews"] == rec["reviews"]
+    assert updated["image_id"] == rec["image_id"]
+    for change in ({"music_class": "jazz"}, {"music_classes": ["rock"]}):
+        with pytest.raises(ValidationError, match="music.work_fields"):
+            run(s, "save", id=rec["id"], revision=updated["revision"], object=change)
+    with db_engine.begin() as c:
+        c.execute(
+            text(
+                "UPDATE music_profiles SET data=jsonb_set(data, '{music_classes}', '[\"bad\"]') "
+                "WHERE id=:id"
+            ),
+            {"id": rec["id"]},
+        )
+    with pytest.raises(ValidationError):
+        run(
+            s, "save", id=rec["id"], revision=updated["revision"], object={"title": "Another title"}
+        )

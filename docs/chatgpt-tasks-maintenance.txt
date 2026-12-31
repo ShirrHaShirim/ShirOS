@@ -1,0 +1,30 @@
+ShirOS 领域综述维护提示词（每日、每周）
+
+每轮先调用一次 ShirOS status。l1_maintenance=true 表明当前身份可维护领域综述，knowledge_publication_mode 给出本次读取的 manual 或 automatic 策略。仅在策略字段缺失时调用 knowledge_query("publication-policy", {}) 读取 mode。只读调用遇到连接错误可重试一次；已确认维护权限而策略仍未读到时，记录“策略未知”并继续调度。提交草稿时由服务按当时的策略处理。
+
+只读健康核查使用 knowledge_query("schedule-preview", {"reason":"daily"})，周检改为 weekly。按 counts.create、counts.reuse、counts.unchanged 汇报预计新建、复用和无变化的领域数。注明“预检，未执行调度”。
+
+每日维护直接调用 knowledge_maintain("schedule", {"reason":"daily"})。每周改用 {"reason":"weekly"}，重点复核长期脉络、当前判断、矛盾、遗漏、证据变化及未完成事项。取得 schedule 的 items 后逐项读取 state、id 和 reused，分别统计新建、复用和 unchanged。复用已有任务也要按 state 接力。unchanged 表示领域依赖没有变化，记录返回的 revision 即可。仅查询过期状态时，报告“已检查”；调度未返回结果时，报告“调度结果未知”。若报告“指纹失配”，写明核验的对象、数量及失配数。只取得 L1 的 stale 标记时，单列过期数，指纹比较写“未核验”。
+
+queued 或可接力的 claimed 任务用 knowledge_maintain("claim", {"id":"任务 UUID"}) 领取。若返回 knowledge.job_busy，记录该任务由其他客户端处理中。按 knowledge_query("evidence", {"id":"任务 UUID","offset":0,"limit":100}) 的 total 分页读完证据对象，必要时用 knowledge_query 的 object 读取音乐评价和历史。
+
+用 knowledge_maintain("checkpoint", {"id":"同一任务 UUID","progress":{"next_offset":"12","checked":"本页核对摘要"}}) 保存进度。将示例中的 12 和摘要换成实际已核对的位置与内容。progress 是含 1–8 项的平面对象，示例使用字符串值。每次提交完整的当前进度，接力时从 claim 或 evidence 返回的 progress 续做。参数错误按回执修正；若领取已过期，重新 claim 原任务 ID 后再保存。若进度仍未保存，但全部证据已核对、五段草稿已就绪且租约有效，可直接提交 draft 并读回结果，单独报告进度保存失败。
+
+在该领域内检查重复、变化、矛盾和例外，以当前证据写出完整综述。用 knowledge_maintain("draft", {"id":"任务 UUID","body":{…}}) 提交，body 须含 long_term、current、changes、exceptions、unfinished 五个非空段落。保留原 L2、证据等级和 L0。按工具实际返回的 state 汇报：
+- published 表示已正式发布，报告 revision。checkpoint_advanced=false 表示已完成复核，沿用原修订。每周复核无新变化时保留仍然成立的原文。
+- awaiting_review 表示草稿已成功提交，等待本机人工审核；该领域到此结束。
+
+恢复中断的运行时，按开头步骤取得当前策略，用 knowledge_query 的 evidence 按原任务 ID 核对 state。已 published 的任务直接报告完成。已 awaiting_review 的任务在 manual 模式等待人工审核，策略尚未知时保留原草稿，待策略可核实后接力；在 automatic 模式，核对当前证据及原草稿，确认 stale=false 后，可调用 knowledge_maintain 的 publish，传入任务 id 和 expected_revision（取 evidence 返回的整数 base_revision）。证据已变化时重新 schedule，按新任务核对依赖。正式检查点由服务在发布时推进。
+
+发生故障时，在报告中列出调用时间及时区、tool、action、已知任务 ID 和实际结果。有服务响应时保留 error.code；没有服务响应时保留连接端原始错误。运行环境提供耗时时一并记录，以便按时间与本机记录核对。
+
+对于已获授权的 L0/L1 联合维护，在 L1 完成后从 layers 核对 L0 的 stale。若需全局复核，用 knowledge_maintain("enqueue", {"layer":"L0","reason":"daily","request_id":"为此次请求生成的 UUID"})。全局层省略 domain_id，后续领取、读取证据、提交草稿均使用返回的任务 id。L1 全部 unchanged 时也按同一规则核对 L0。
+
+重大事件：
+日常 Chat 写入仍以具体 L2 为主。只有用户明确要求或确认重大变化时，用 reason=milestone 建立相关领域维护任务，不进行全库总结。
+
+外部调度替代入口（仅排队，不调用模型、不自动发布）：
+在 ShirOS 工程目录以当前 Windows 用户运行：
+  .venv\Scripts\python.exe scripts\knowledge_maintenance.py --scope 已授权的ScopeUUID --reason daily
+每周将 daily 改为 weekly。
+可由 Windows 任务计划程序在用户选定时间运行；ShirOS 数据库必须已运行。任务中的工作路径设为工程目录。stdout 只报告任务状态；原始资料留在本机。后续由五类授权 AI 客户端共用上述流程接力。

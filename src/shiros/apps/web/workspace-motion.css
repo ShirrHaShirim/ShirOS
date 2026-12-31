@@ -1,0 +1,45 @@
+/* The moving highlight paints behind the real controls. Nothing is inserted
+   into a tab list, its flex order, keyboard order or accessibility tree. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-motion-track] { isolation: isolate; }
+  [data-motion-track="relative"] { position: relative; }
+  [data-motion-track]::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: -1;
+    pointer-events: none;
+    box-sizing: border-box;
+    transform-origin: 0 0;
+    border: 0 solid transparent;
+  }
+  /* Suspend the individual background fades while moving their shared fill.
+     The UI theme has !important tab backgrounds on some workspaces. */
+  html :is(#workspace-sidebar, body) [data-motion-track] > button {
+    transition-property: color !important;
+  }
+  html :is(#workspace-sidebar, body) [data-motion-track] > button[data-motion-target] {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+  :is(.kb-nav-tabs, .st-nav, #sections) button[data-motion-target]::after { visibility: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(#workspace-sidebar .nav, .personal-navigation, .segmented, .knowledge-tabs,
+      .knowledge-publication-mode, .files-view-switch, .settings-navigation,
+      .appearance-segmented, .theme-choices, .appearance-presets, .journal-filters,
+      .people-filters, .finance-browse, .finance-templates, .kb-nav-tabs,
+      .kbl-domain-strip, .kbl-sub-strip, .kbl-ask-tiers, .kg-segments, .lean-info-tabs,
+      .art-collection-nav, .art-library-tabs, .art-state-tabs, .film-status-tabs,
+      .lit-status-tabs, .music-tabs, .music-profile-tabs, .music-listening-period-tabs,
+      .music-collections, .taxonomy-tabs, .ls-modules, .lr-controls, .kl-route-list,
+      .sl-bk-nav, .sl-tabs, .sl-checks, .sl-bk-actions, .sl-br-methods, .sl-math-examples,
+      .cy-tabs, .ax-tabs, .st-nav, .st-examples, .native-desk header nav, .nd-account,
+      #sections, .sia-options)
+    > button,
+  .desktop-settings-switch, .desktop-settings-switch::after, .kbl-shelf-toggle::after {
+    transition: none !important;
+  }
+}

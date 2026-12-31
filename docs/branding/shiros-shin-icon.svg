@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">ShirOS — Shin (שׁ)</title>
+  <rect width="64" height="64" rx="15" fill="#000"/>
+  <g fill="#fff">
+    <path d="M12 24h8l6 19c9 0 15-6 17-19h8c-2 17-12 27-27 27h-3z"/>
+    <path d="M29 24h8c-2 8-7 14-15 17l-2-7c5-2 8-5 9-10z"/>
+    <circle cx="47" cy="15.75" r="3.75"/>
+  </g>
+</svg>

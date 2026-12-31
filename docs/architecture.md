@@ -1,6 +1,12 @@
-# ShirOS Architecture — 0.7.20
+# ShirOS Architecture — 0.10.1
+
+通用检索与智能对话模块见 [架构升级](unified-retrieval.md)、[使用说明](unified-retrieval-guide.md) 与 [实测报告](unified-retrieval-tests.md)。
 
 本文件描述当前实现；长期方向见 [Project Charter](../PROJECT_CHARTER.md)，历史决策见 [ADR](adr/002-modular-monolith.md)。
+
+## ShirCode 与网页工作台
+
+对话、全站检索和本机任务共用首页。Windows 原生端通过当前工作区的授权会话打开同一页面。ShirCode 0.1.0 使用标准输入输出调度受限工具，ShirOS 宿主保管凭据、资料权限与模型连接。交互式编程可以选授权的外接连接，后台任务仅允许本机模型。用户与空间隔离的项目、队列和执行历史保存在 PostgreSQL 的 `shircode_projects` 与 `shircode_jobs` 表中，首次授权访问时创建。主迁移版本保持 `0063_unified_search`。详见[内核和任务说明](shircode-0.1.md)。
 
 ## 服务与信任边界
 
@@ -14,23 +20,30 @@ flowchart TD
     Services --> Policy[Bound Actor + Scope + Privacy + Review]
     Policy --> TX[PostgreSQL Transaction]
     TX --> Data[Canonical Records + Revision History]
-    TX --> Audit[Event Clock + Audit + Receipts]
+    TX --> Audit[Batch Events + Audit + Receipts]
     Data --> Read[Visibility-filtered Retrieval + Context]
     Read --> Gateway
     Read --> Web
+    Client[MCP Client: registered external servers] --> External[External MCP Servers]
+    Connector[Connector Host: mcode-tools] --> External
+    Client --> Connector
 ```
 
 客户端不能选择其他 actor/scope、签发审批、操作 SQL 仓储或读取任意文件。角色和 capability 在服务端绑定。检索正文是参考数据，不产生执行权限。
+
+出站方向是独立边界：ShirOS 作为 MCP 客户端连接所有者注册的外部服务，外部结果是不可信数据，不授予任何 scope、审核权或 capability。详见 [MCP 双向接入](mcp-connector-bridge.md)。
 
 `apps/api.py` 是独立健康 API；业务接口由 `apps/workbench.py` 承载。不能将健康 API 的限制写成整个系统只有健康端点。
 
 ## 事务与修订
 
-SQLAlchemy Core 使用参数化 SQL；Alembic 保留至 `0031_music_catalog_sort` 的完整迁移链。对象采用 UUID，时间采用 UTC。核心实体和关系使用专用关系表，JSONB 用于有明确契约的元数据与任务草稿。
+SQLAlchemy Core 使用参数化 SQL；Alembic 保留至 `0044_batch_compat` 的完整迁移链。对象采用 UUID，时间采用 UTC。核心实体和关系使用专用关系表，JSONB 用于有明确契约的元数据与任务草稿。
 
 Memory 的稳定 ID 与不可变 revision ID 分开，新修订连接旧版本，数据库约束和触发器限制历史改写。预期 revision 检查防止静默覆盖。批准代表持久化许可，不提高真实性或证据等级。
 
-核心写入使用事务级 advisory lock 和事务内 event clock；Source、Memory、embedding、事件和幂等回执同事务提交，避免序号与提交顺序错位。领域服务按自身契约保存审计，不将所有跨域动作描述为单个无限大的事务。
+普通音乐写入按稳定对象 UUID 加事务锁，引用只读端使用共享锁；Track 同时锁定所属 Release。新主体的图创建可并行，已有图改边协调路径验证；合并、归档、分类重写与导入保留 scope 级维护屏障。核心记忆、采集、审核、标签及艺术写入使用core-workspace(scope)锁；音乐使用独立的对象／图锁。全局identity初始化及旧程序仍使用兼容门，更新后的请求以共享模式进入，普通音乐与核心写入不再互相全局串行。
+
+事件 sequence 由 PostgreSQL sequence 独立分配，仅标识事件，不承诺提交先后或无缺号。batch_id 标识请求指定批次或实际数据库事务；旧事件批次保持未知。Source、Memory、embedding、事件和幂等回执仍同事务提交。Memory layer 按实际派生记录是否完成消费事件，checkpoint 仅作审计，迟提交的低序号不会被跳过。搜索图以每个 scope 最多64个分片计数的和判定失效，避免 scope 热行与最大序号漏失效。
 
 相同 request UUID 与内容指纹支持安全重试，同键异内容被拒绝。数据库外的文件与图片由专门服务管理；备份必须同时考虑数据库与二进制存储，恢复到独立目标验证。
 

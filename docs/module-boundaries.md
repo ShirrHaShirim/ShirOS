@@ -16,7 +16,8 @@
 | 采集 | `capture*.py` | 会话授权、增量、撤销与适配 |
 | 工作台 | `apps/workbench.py`、`apps/web/` | 本机业务接口与瞬时界面状态 |
 | 健康 API | `apps/api.py` | 独立 live/ready 端点 |
-| MCP | `adapters/mcp/server.py` | 协议与传输，不授予审核权 |
+| MCP | `adapters/mcp/server.py`、`adapters/mcp/client.py`、`adapters/mcp/connector_server.py` | 协议与传输，不授予审核权 |
+| 外部连接器 | `adapters/connectors/` | 宿主托管能力，超时、输出上限与命令语法过滤 |
 | 桌面 | `desktop.py`、`desktop_settings.py`、`desktop/` | UI、生命周期、安装与运行时 |
 | 备份导出 | `backup.py`、`markdown_export.py` | 授权、校验、独立目标与可见性 |
 

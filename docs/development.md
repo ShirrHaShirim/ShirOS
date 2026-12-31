@@ -78,7 +78,8 @@ uv run shiros integration
 ## Migration 与日志
 
 普通数据写入不备份。仅代码改动前执行 `python scripts/music_batch_backup.py --force`；
-新备份成功后删除旧备份，最多保留最近两份，不做每日定时备份。
+新备份完成并通过目录和 SHA-256 校验后，同一数据库只保留最新一份。
+备份失败或还在写入时，保留上一次成功的备份。不做每日定时备份。
 具体规则见 [音乐录入规则](music-entry-rules.md)。
 2026-10-19 的详情性能与真实页面验证见 [v0.7.20 技术报告](v0.7.20-report.md)。
 

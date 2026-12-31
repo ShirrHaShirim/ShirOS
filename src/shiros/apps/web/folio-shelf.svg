@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 116" fill="none" stroke="#242334" stroke-width="1.2" stroke-linejoin="round">
+  <defs>
+    <pattern id="sun" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+      <path d="M1 0V6" stroke-width=".8"/>
+    </pattern>
+    <pattern id="dots" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <circle cx="2" cy="2" r=".8" stroke="none" fill="#232439"/>
+    </pattern>
+    <g id="spine">
+      <rect x="0" y="0" width="20" height="90" rx="2"/>
+      <path d="M3 0V90M17 0V90M7 10H13M7 14H13M7 75H13M7 79H13"/>
+    </g>
+    <g id="label">
+      <rect width="21" height="12" rx="1" fill="#fffae9"/>
+      <path d="M4 4h13M4 7h8"/>
+    </g>
+    <path id="arc" d="M0 35Q22 0 44 35Q22 70 0 35Z"/>
+    <g id="ring">
+      <circle r="21"/><circle r="17"/><circle r="13"/><circle r="9"/><circle r="5"/>
+    </g>
+  </defs>
+  <path d="M1 115H339"/>
+  <g transform="translate(12 34)">
+    <path d="M1 0H34L38 4V80H1Z" fill="#91b89a"/>
+    <path d="M5 0V80M32 0V80M8 67H29M8 70H29"/>
+    <use href="#label" x="8" y="8"/>
+    <path d="M8 32H29V58H8Z" fill="url(#sun)"/>
+  </g>
+  <g transform="translate(52 15)">
+    <rect width="46" height="99" rx="3" fill="#fbd15e"/>
+    <path d="M5 0V99M41 0V99M10 13H34M10 17H25M10 88H34"/>
+    <g transform="translate(1 17)" stroke="#a45632" stroke-width=".95">
+      <use href="#arc"/><use href="#arc" transform="rotate(30 22 35)"/><use href="#arc" transform="rotate(60 22 35)"/>
+      <use href="#arc" transform="rotate(90 22 35)"/><use href="#arc" transform="rotate(120 22 35)"/><use href="#arc" transform="rotate(150 22 35)"/>
+    </g>
+  </g>
+  <use href="#spine" x="100" y="24" fill="#4967ca"/>
+  <g transform="translate(122 4)">
+    <rect width="39" height="110" rx="2" fill="#e9e4cf"/>
+    <path d="M4 0V110M34 0V110M7 10H31M7 15H31M7 90H31M7 95H31"/>
+    <rect x="8" y="26" width="23" height="50" fill="url(#dots)"/>
+    <path d="M8 76L31 26V76Z" fill="#2855c7"/>
+  </g>
+  <g transform="translate(163 22)">
+    <rect width="34" height="92" rx="2" fill="#ef987f"/>
+    <path d="M4 0V92M30 0V92M6 80H28M6 83H28"/>
+    <use href="#label" x="6.5" y="10"/>
+    <g transform="translate(17 53) scale(.69)" stroke="#a33740" stroke-width="2"><use href="#ring"/></g>
+  </g>
+  <g transform="translate(200 16)"><use href="#spine" transform="scale(1.15 1.09)" fill="#b5b1d2"/></g>
+  <g transform="translate(225 34)">
+    <rect width="32" height="80" rx="2" fill="#242334"/>
+    <path stroke="#faf5de" d="M5 0V80M26 0V80M9 12H22M9 15H22M9 64H22"/>
+    <circle cx="16" cy="38" r="6" fill="#faf5de"/><circle cx="16" cy="38" r="3" fill="#242334"/>
+  </g>
+  <g transform="translate(254.3 22) rotate(-18)">
+    <rect width="35" height="97" rx="2" fill="#82b3e3"/>
+    <path d="M4 0V97M31 0V97M7 83H28M7 86H28"/>
+    <use href="#label" x="7" y="9"/>
+    <path d="M7 31H28V73H7Z" fill="url(#sun)"/>
+  </g>
+</svg>

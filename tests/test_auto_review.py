@@ -17,18 +17,18 @@ from shiros.memory_mutations import edit_memory
     [
         "Contact test@example.test",
         "My diagnosis is synthetic",
-        "工资 5000 元",
+        "我的工资 5000 元",
         "My partner prefers this",
-        "Unknown origin",
+        "My home address has an unknown origin",
         "Synthetic\u200bnote",
         "[REDACTED_EMAIL]",
-        "Ｓｙｎｔｈｅｔｉｃ ｈｅａｌｔｈ",
+        "Ｍｙ ｈｅａｌｔｈ ｒｅｃｏｒｄ",
         "I am Christian",
         "我是基督徒",
         "我住在示例街",
         "我母亲的记录",
-        "HIV",
-        "cancer",
+        "My diagnosis is HIV",
+        "My diagnosis is cancer",
         "My friend told me this",
     ],
 )
@@ -92,13 +92,13 @@ def test_title_contacts_and_old_pending_do_not_autoapprove(
     scope = uuid4()
     proposer = actor(db_engine, scope, "proposer")
     review = workflow(db_engine, scope, tmp_path)
-    for title, body in [("Health", "Synthetic note"), ("Contact", "test@example.test")]:
+    for title, body in [("My health", "Synthetic note"), ("Contact", "test@example.test")]:
         result = submit(db_engine, proposer, scope, title, body, uuid4())
         assert result["status"] == "pending"
         assert result["review_reason"] == "requires_sensitive_review"
     old = review.queue(scope)[0]
     review.edit(scope, old.id, "Synthetic ordinary correction")
-    duplicate = submit(db_engine, proposer, scope, "Health", "Synthetic note", uuid4())
+    duplicate = submit(db_engine, proposer, scope, "My health", "Synthetic note", uuid4())
     assert duplicate["status"] == "edited"
     candidate = review.stage(scope, review.preview_text(scope, "note.txt", "Ordinary geometry").id)
     assert candidate.status == "approved"

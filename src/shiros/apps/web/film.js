@@ -16,7 +16,7 @@
   function close(){detailMotion?.dispose();detailMotion=null;generation++;controller?.abort();controller=null;clearTimeout(timer);closeMenu();state=null;root.classList.remove('film-active');document.querySelectorAll('.film-dialog').forEach(d=>d.close());}
   async function api(action,payload={},signal){
     const response=await fetch('/ui-api/art/film/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Shiros-Token':sessionStorage.getItem('shiros-token')||''},body:JSON.stringify(payload),signal});
-    const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error),{status:response.status});if(!['list','detail','options'].includes(action))document.dispatchEvent(new CustomEvent('shiros-film-changed'));return result;
+    const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error),{status:response.status});if(!['list','detail','options'].includes(action))document.dispatchEvent(new CustomEvent('shiros-film-changed'));window.ShirosContentReview?.checkPending(result);return result;
   }
   function errorText(error){return ui(error.status===409?'作品已更新，请重新打开后编辑。':error.status===400?'请填写作品名称并检查年份、片长与关联。':'保存未完成，请重试。');}
   function openPerson(id){navigate({panel:'people',scope:'film',id,returnTarget:{panel:'film',workId:state?.work?.id||null}});}
@@ -30,21 +30,42 @@
       for(const e of entries()){const choice=button(undefined,()=>{popup.hidePopover();e.run();},'film-menu-choice');choice.setAttribute('role','menuitemradio');choice.setAttribute('aria-checked',String(!!e.selected));choice.append(node('span',ui(e.label)),node('span',e.selected?'✓':''));popup.append(choice);}
       const dismiss=()=>popup.hidePopover();popup.addEventListener('toggle',event=>{b.setAttribute('aria-expanded',String(event.newState==='open'));if(event.newState==='closed'){root.removeEventListener('scroll',dismiss);window.removeEventListener('resize',dismiss);popup.remove();}});
       popup.addEventListener('keydown',e=>{if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;e.preventDefault();const xs=[...popup.querySelectorAll('button')],i=xs.indexOf(document.activeElement);xs[e.key==='Home'?0:e.key==='End'?xs.length-1:(i+(e.key==='ArrowDown'?1:-1)+xs.length)%xs.length]?.focus();});
-      document.body.append(popup);popup.showPopover();const r=b.getBoundingClientRect();popup.style.left=Math.max(12,Math.min(r.left,innerWidth-popup.offsetWidth-12))+'px';popup.style.top=Math.max(12,Math.min(r.bottom+8,innerHeight-popup.offsetHeight-12))+'px';(popup.querySelector('[aria-checked=true]')||popup.querySelector('button'))?.focus();root.addEventListener('scroll',dismiss,{passive:true});window.addEventListener('resize',dismiss);
+      document.body.append(popup);popup.showPopover({source:b});
+      const r=b.getBoundingClientRect(),below=innerHeight-r.bottom-20,above=r.top-20;
+      const flip=popup.scrollHeight+2>below && above>below;
+      popup.style.maxHeight=Math.max(40,flip?above:below)+'px';
+      popup.style.left=Math.max(12,Math.min(r.left,innerWidth-popup.offsetWidth-12))+'px';
+      popup.style.top=Math.max(12,flip?r.top-popup.offsetHeight-8:r.bottom+8)+'px';
+      (popup.querySelector('[aria-checked=true]')||popup.querySelector('button'))?.focus();
+      root.addEventListener('scroll',dismiss,{passive:true});window.addEventListener('resize',dismiss);
     },'secondary-button film-menu-trigger '+cls);
-    b.addEventListener('pointerdown',()=>{wasOpen=[...document.querySelectorAll('.film-menu:popover-open')].some(m=>m._anchor===b);});b.setAttribute('aria-label',ui(accessible));b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');return b;
+    if(b.classList.contains('film-sort'))b.replaceChildren();
+    b.addEventListener('pointerdown',()=>{wasOpen=[...document.querySelectorAll('.film-menu:popover-open')].some(m=>m._anchor===b);});I.attribute(b,'aria-label',ui(accessible));b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');return b;
   }
   function poster(work){
     const cover=node('span',undefined,'film-poster');const img=work.poster||work.images?.find(i=>i.kind==='poster');
-    if(img){const n=node('img');n.src=img.data_url;n.alt='';n.loading='lazy';cover.append(n);}
-    else {cover.dataset.tone=String(Number(work.id.slice(-2))%4);const motif=node('span',undefined,'film-poster-motif');motif.setAttribute('aria-hidden','true');cover.append(node('small',work.form==='series'?'SERIES':'CINEMA'),motif,node('span',work.original_title||work.title,'film-poster-caption'));}
+    if(img){const n=node('img');window.ShirosArtImages.set(n,img.data_url);n.alt='';n.loading='lazy';cover.append(n);}
+    else {cover.dataset.tone=String(work.id.charCodeAt(work.id.length-1)%4);const motif=node('span',undefined,'film-poster-motif');motif.setAttribute('aria-hidden','true');cover.append(node('small',work.form==='series'?'SERIES':'CINEMA'),motif,node('span',work.original_title||work.title,'film-poster-caption'));}
     return cover;
   }
   function card(work){const b=button(undefined,()=>openWork(work.id),'film-work-card');b.dataset.filmId=work.id;b.append(poster(work),node('strong',work.title));if(work.rating)b.append(node('small',stars(work.rating),'film-card-rating'));return b;}
+  function syncTrail(id, title, parents = []) {
+    const art = window.ShirosArtNavigation;
+    const {options, trail, key} = art.scope('film', '电影', state, statuses, renderList, Boolean(id));
+    const workId = id || undefined;
+    art.set([...trail, ...parents.map(parent => ({
+      label: parent.title, raw: true, onClick: () => openWork(parent.id),
+    })), ...(id ? [title ? {label: title, raw: true} : {label: '作品资料'}] : [])], {
+      key: id ? `${key}:work:${id}` : key,
+      restore: () => window.ShirosNavigation.showView('art', {...options, workId}),
+    });
+  }
   function renderList(){detailMotion?.dispose();detailMotion=null;
-    if(!state)return;state.work=null;state.panel=false;closeMenu();root.classList.add('film-active');window.ShirosArtNavigation.set(window.ShirosArtCollections.title('film',state.collection));const bar=navigation();bar.append(window.ShirosArtCollections.controls(state.collection,key=>{state.collection=key;state.status='';state.offset=0;renderList();}));root.replaceChildren(bar);root.scrollTop=0;
+    if(!state)return;state.work=null;state.panel=false;closeMenu();root.classList.add('film-active');
+    syncTrail();
+    const bar=navigation();bar.append(window.ShirosArtCollections.controls(state.collection,key=>{state.collection=key;state.status='';state.offset=0;renderList();}));root.replaceChildren(bar);root.scrollTop=0;
     const tabs=node('nav',undefined,'film-status-tabs');tabs.setAttribute('aria-label',ui('观看状态'));
-    for(const [key,label] of Object.entries({'':'全部状态',watching:'在看',watched:'看过',wishlist:'想看'})){const b=button(ui(label),()=>{if(key===state.status)return;state.status=key;state.offset=0;for(const c of tabs.children)c.setAttribute('aria-pressed',String(c===b));load();},'film-status-tab');b.dataset.filmStatus=key;b.setAttribute('aria-pressed',String(key===state.status));tabs.append(b);}root.append(tabs);
+    for(const [key,label] of Object.entries({'':'全部状态',watching:'在看',watched:'看过',wishlist:'想看'})){const b=button(ui(label),()=>{if(key===state.status)return;state.status=key;state.offset=0;syncTrail();for(const c of tabs.children)c.setAttribute('aria-pressed',String(c===b));load();},'film-status-tab');b.dataset.filmStatus=key;b.setAttribute('aria-pressed',String(key===state.status));tabs.append(b);}root.append(tabs);
     const toolbar=node('div',undefined,'film-toolbar'),search=node('input');search.type='search';search.maxLength=250;search.value=state.query;search.placeholder=ui('搜索作品、人物或标签…');search.setAttribute('aria-label',search.placeholder);
     search.addEventListener('input',()=>{controller?.abort();generation++;clearTimeout(timer);state.query=search.value;state.offset=0;timer=setTimeout(load,200);});toolbar.append(search);
     const filter=(key,label,values)=>{const b=menuButton(values()[state[key]]||label,label,()=>Object.entries(values()).map(([value,title])=>({label:title,selected:state[key]===value,run:()=>{state[key]=value;state.offset=0;I.text(b,ui(title));load();}})));b.dataset.filmFilter=key;toolbar.append(b);};
@@ -61,7 +82,7 @@
     }catch(e){if(e.name!=='AbortError'&&seq===generation){I.text(meta,'');grid.replaceChildren(node('p',ui('读取未完成')),button(ui('重试'),load));}}finally{if(seq===generation)grid.removeAttribute('aria-busy');}
   }
   async function openWork(id){detailMotion?.dispose();detailMotion=null;
-    if(!state)return;controller?.abort();clearTimeout(timer);closeMenu();controller=new AbortController();const seq=++generation;state.panel=false;root.replaceChildren(navigation(),node('p',ui('正在读取…')));root.scrollTop=0;
+    if(!state)return;controller?.abort();clearTimeout(timer);closeMenu();controller=new AbortController();const seq=++generation;state.panel=false;syncTrail(id);root.replaceChildren(navigation(),node('p',ui('正在读取…')));root.scrollTop=0;
     try{const result=await api('detail',{id},controller.signal);if(seq!==generation)return;state.work=result.item;renderWork();}catch(e){if(e.name!=='AbortError'&&seq===generation)root.replaceChildren(navigation(),node('p',ui('读取未完成')),button(ui('重试'),()=>openWork(id)));}
   }
   async function mutate(action,payload){
@@ -72,7 +93,8 @@
   function section(title,action){const s=node('section',undefined,'film-section'),h=node('header',undefined,'film-section-heading');h.append(node('h2',ui(title)));if(action)h.append(action);s.append(h);return s;}
   function workTrail(run){const trail=node('nav',undefined,'film-work-trail'),back=button(undefined,run,'art-link art-work-back'),arrow=node('span','←');arrow.setAttribute('aria-hidden','true');back.append(arrow,node('span',ui('返回')));trail.append(back);return trail;}
   function renderWork(preserve=false){detailMotion?.dispose();detailMotion=null;
-    if(!state?.work)return;const w=state.work,scroll=root.scrollTop;closeMenu();root.replaceChildren(navigation());window.ShirosArtNavigation.set('电影');
+    if(!state?.work)return;const w=state.work,scroll=root.scrollTop;closeMenu();root.replaceChildren(navigation());
+    syncTrail(w.id,w.title,w.parents || []);
     const back=workTrail(renderList);for(const p of w.parents||[])back.append(node('span','/'),button(p.title,()=>openWork(p.id)));root.prepend(back);
     const hero=node('header',undefined,'film-hero');hero.dataset.filmWork=w.id;const copy=node('div',undefined,'film-hero-copy');copy.append(node('small',ui(forms[w.form])+' · '+[w.year,...w.countries].filter(Boolean).join(' / ')),node('h1',w.title));if(w.original_title)copy.append(node('p',w.original_title,'film-original-title'));
     const directors=node('div',undefined,'film-directors');for(const c of w.credits.filter(c=>c.role==='director'&&c.person))directors.append(button(c.person.title,()=>openPerson(c.person_id)),node('small',ui('导演')));copy.append(directors);
@@ -82,11 +104,11 @@
     const layout=node('div',undefined,'film-work-layout'+(state.panel?' is-details-open':'')),main=node('div',undefined,'film-work-main');
     const synopsis=section('作品简介');synopsis.append(node('p',w.summary||ui('作品尚未加入简介')));if(w.background)synopsis.append(node('p',w.background));main.append(synopsis);
     if(['series','season'].includes(w.form)){const children=section('季与集',button(ui(w.form==='series'?'添加季':'添加集'),()=>metadataEditor(w.form==='series'?'season':'episode')));const list=node('div',undefined,'film-episode-grid');for(const child of w.children){const b=button(undefined,()=>openWork(child.id),'film-episode-card');b.dataset.filmChild=child.id;b.append(node('small',ui(forms[child.form])+' '+child.position),node('strong',child.title));if(child.rating)b.append(node('small',stars(child.rating)));list.append(b);}children.append(list);main.append(children);}
-    if(w.credits.length){const credits=section('演职人员'),grid=node('div',undefined,'film-credit-grid');for(const c of w.credits){if(!c.person)continue;const b=button(undefined,()=>openPerson(c.person_id),'film-credit');b.dataset.filmPerson=c.person_id;const text=node('span');text.append(node('strong',c.person.title),node('small',ui(roles[c.role])+(c.character?' · '+c.character:'')));b.append(window.ShirosArtPeople.portrait(c.person),text);grid.append(b);}credits.append(grid);main.append(credits);}
+    if(w.credits.length){const credits=section('演职人员'),grid=node('div',undefined,'film-credit-grid');for(const c of window.ShirosArtCredits.group(w.credits)){if(!c.person)continue;const b=button(undefined,()=>openPerson(c.person_id),'film-credit');b.dataset.filmPerson=c.person_id;const text=node('span');text.append(node('strong',c.person.title),node('small',I.join(c.roles.map(role=>I.join([ui(roles[role.role]||role.role),role.character].filter(Boolean))))));b.append(window.ShirosArtPeople.portrait(c.person),text);grid.append(b);}credits.append(grid);main.append(credits);}
     const related=section('相关艺术'),relatedGrid=node('div',undefined,'film-related-grid');
     for(const r of w.relations){const row=node('div',undefined,'film-related-row');row.append(button(undefined,()=>{if(r.target_domain==='music')document.dispatchEvent(new CustomEvent('shiros-navigate',{detail:{view:'music',target:{id:r.target_id,library:r.target?.kind||'recording'}}}));else navigate({panel:r.target_domain,workId:r.target_id});},'film-related-link'));
       row.firstChild.append(node('small',ui(r.role)),node('strong',r.target?.title||ui('档案已不可用')),node('span','↗'));relatedGrid.append(row);}related.append(relatedGrid);main.append(related);
-    const frames=section('画面'),gallery=node('div',undefined,'film-gallery');for(const image of w.images.filter(i=>i.kind==='still')){const figure=node('figure'),img=node('img');img.src=image.data_url;img.alt=image.caption||'';figure.append(img);gallery.append(figure);}frames.append(gallery);main.append(frames);layout.append(main);if(state.panel)layout.append(details(w));root.append(layout);detailMotion=window.ShirosMotion.detailPanel(layout,root.querySelector('.film-details-toggle'),()=>details(state.work),state.panel);
+    const frames=section('画面'),gallery=node('div',undefined,'film-gallery');for(const image of w.images.filter(i=>i.kind==='still')){const figure=node('figure'),img=node('img');window.ShirosArtImages.set(img,image.data_url);img.alt=image.caption||'';figure.append(img);gallery.append(figure);}frames.append(gallery);main.append(frames);layout.append(main);if(state.panel)layout.append(details(w));root.append(layout);detailMotion=window.ShirosMotion.detailPanel(layout,root.querySelector('.film-details-toggle'),()=>details(state.work),state.panel);
     if(preserve)root.scrollTop=scroll;
   }
  function setDetails(open){if(!state?.work)return;state.panel=!!open;closeMenu();detailMotion?.set(state.panel);}
@@ -120,7 +142,7 @@
     const drawRelations=()=>{connectionRows.replaceChildren();for(const r of relations){const row=node('div',undefined,'film-edit-related-row'),copy=node('span');copy.append(node('small',ui(r.role)),node('strong',r.target?.title||r.target_id));row.append(copy,button(ui('移除'),()=>{relations=relations.filter(x=>x!==r);drawRelations();},'art-link'));connectionRows.append(row);}};drawRelations();
     const pictures=node('section',undefined,'film-edit-images'),pictureHead=node('header',undefined,'film-section-heading'),pictureGrid=node('div',undefined,'film-edit-image-grid'),imageError=node('p',undefined,'film-form-error');imageError.setAttribute('role','alert');
     const pick=kind=>chooseImage(image=>{if(!d.isConnected)return;if(kind==='poster')images=images.filter(i=>i.kind!=='poster');images.push({...image,id:'draft-'+crypto.randomUUID(),kind});drawImages();},imageError);pictureHead.append(node('h3',ui('画面')),button(ui('添加海报'),()=>pick('poster')),button(ui('添加剧照'),()=>pick('still')));pictures.append(pictureHead,pictureGrid,imageError);form.append(pictures);
-    const drawImages=()=>{pictureGrid.replaceChildren();for(const image of images){const figure=node('figure'),img=node('img');img.src=image.data_url;img.alt=image.caption;figure.append(img,node('figcaption',ui(image.kind==='poster'?'海报':'剧照')),button(ui('移除图片'),()=>{images=images.filter(x=>x!==image);drawImages();}));pictureGrid.append(figure);}};drawImages();
+    const drawImages=()=>{pictureGrid.replaceChildren();for(const image of images){const figure=node('figure'),img=node('img');window.ShirosArtImages.set(img,image.data_url);img.alt=image.caption;figure.append(img,node('figcaption',ui(image.kind==='poster'?'海报':'剧照')),button(ui('移除图片'),()=>{images=images.filter(x=>x!==image);drawImages();}));pictureGrid.append(figure);}};drawImages();
     const videoAddress=field(form,'片源地址',old?.video_sources?.[0]?.address||'');videoAddress.maxLength=4000;videoAddress.placeholder=ui('本地文件路径或视频直链');
     const split=input=>input.value.split(/[,，、]/).map(x=>x.trim()).filter(Boolean);
     const error=submit(form,d,'保存资料',async()=>{if(state!==active)throw Error('stale');const payload={title:title.value,original_title:original.value,form:formInput.value,year:year.value,duration_minutes:duration.value?Number(duration.value):null,countries:split(countries),languages:split(languages),genres:split(genres),tags:split(tags),summary:summary.value,background:background.value,personal_notes:notes.value,credits:rows.map(r=>({person_id:r.person.value,role:r.role.value,character:r.character.value})),relations:relations.map(r=>({target_domain:r.target_domain,target_id:r.target_id,role:r.role})),images:images.map(i=>old?.images.some(o=>o.id===i.id)?{id:i.id}:i),video_address:videoAddress.value};
@@ -139,6 +161,6 @@
     const refresh=async()=>{const current=++seq;target.disabled=true;target.replaceChildren();try{const r=await api('options',{domain:domain.value});if(!d.isConnected||current!==seq)return;options=r.items.filter(x=>x.id!==workId);for(const item of options){const o=node('option',item.title);o.value=item.id;target.append(o);}target.disabled=false;}catch{I.text(error,ui('读取未完成'));}};domain.onchange=()=>{role.value=domain.value==='music'?'使用录音':domain.value==='literature'?'改编自':'相关作品';refresh();};refresh();}
   function chooseImage(done,error){const input=node('input');input.type='file';input.accept='image/png,image/jpeg,image/webp';input.onchange=async()=>{const file=input.files[0];if(!file)return;try{if(file.size>1572864||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('image');const data_url=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});done({data_url,caption:file.name.slice(0,150)});I.text(error,'');}catch{I.text(error,ui('请选择不超过 1.5 MB 的 PNG、JPEG 或 WebP 图片。'));}};input.click();}
   function playVideo(source){const {d,form}=dialog('播放');d.classList.add('film-player-dialog');const video=node('video'),error=node('p',undefined,'film-form-error');video.controls=true;video.autoplay=true;video.playsInline=true;video.preload='metadata';video.src=source.src;video.setAttribute('aria-label',state.work.title);video.addEventListener('error',()=>I.text(error,ui('该片源无法在浏览器中播放。')));form.append(video,node('p',source.title,'film-player-source'),error);d.addEventListener('close',()=>{video.pause();video.removeAttribute('src');video.load();});video.play().catch(()=>{});}
-  window.ShirosFilm={open(options={}){close();state={query:'',status:options.status||'',collection:options.collection||'',form:'',genre:'',sort:'newest',offset:0,genres:[],work:null,panel:false,busy:false};root.classList.add('film-active');window.ShirosArtNavigation?.set('电影');if(options.workId)openWork(options.workId);else renderList();},navigation,close,UI:{node,button,dialog,field,submit,menuButton,closeMenu,stars,workTrail}};
+  window.ShirosFilm={open(options={}){close();state={query:'',status:options.status||'',collection:options.collection||'',form:'',genre:'',sort:'newest',offset:0,genres:[],work:null,panel:false,busy:false};root.classList.add('film-active');return options.workId ? openWork(options.workId) : renderList();},navigation,close,UI:{node,button,dialog,field,submit,menuButton,closeMenu,stars,workTrail}};
   document.addEventListener('shiros-art-close',close);
 })();

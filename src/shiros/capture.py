@@ -149,7 +149,7 @@ class CaptureService:
                     .all()
                 )
                 return {"items": [dict(x) for x in rows]}
-            lock_writes(c)
+            lock_writes(c, self.scope)
             if action == "reissue":
                 grant = (
                     c.execute(
@@ -359,7 +359,7 @@ class CaptureService:
         connection: Connection | None = None,
     ) -> dict[str, Any]:
         with self.engine.begin() if connection is None else nullcontext(connection) as c:
-            lock_writes(c)
+            lock_writes(c, self.scope)
             grant = self.authorize(c, grant_id, token)
             consent_grant_id = grant_id
             if grant["scope_id"] != self.scope or grant["actor_id"] != self.actor:

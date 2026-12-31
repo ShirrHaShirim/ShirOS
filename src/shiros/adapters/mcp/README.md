@@ -1,19 +1,34 @@
-# MCP Boundary — 0.8.1
+# MCP Boundary — 0.10.1
 
-`create_server(gateway)` registers 22 tools. Gateway binds actor, scope and capabilities; tool registration does not grant permission to execute writes.
+`create_server(gateway)` registers the Agent tools below. Gateway binds actor, scope and capabilities; tool registration does not grant permission to execute writes.
 
 Music 0.7.19 adds `music_query("merge-preview")` and `music_mutate("merge-commit" | "archive" | "unarchive" | "delete")`. Commits require the existing `music_write` capability, a current preview token and explicit confirmation. Save now patches supplied fields; omitted fields are preserved. Reviews, favourites and listening retain their original rows and resolve through the merged lineage. See [lifecycle contract](../../../../docs/music-entity-lifecycle.md).
 
 | Group | Tools | Contract |
 | --- | --- | --- |
+| Passage retrieval | `rag_search`, `rag_read` | Academic cards and ordinary memory, revision-bound citations with original offsets |
 | Retrieval | `search`, `fetch`, `context`, `list_memories`, `list_tags`, `get_memory_sources`, `status` | Visible authorized records; bounded results and provenance |
 | Proposals | `propose_memory`, `proposal_status` | Idempotent request UUID; applied/pending/blocked must be distinguished |
 | Tags | `create_tag`, `add_memory_tags`, `delete_tag`, `remove_memory_tags` | Scope-bound operations; destructive actions require editor authority |
 | Memory revisions | `edit_memory`, `rename_memory`, `delete_memory`, `set_memory_sources`, `migrate_memory_sources` | Stable IDs, expected revision, immutable history and privacy checks |
+| Evidence | `set_evidence_level` | Explicit user request; expected revision; E5 requires `confirm=true`; append-only evidence event and audit |
+| Files | `list_files`, `read_file`, `write_file`, `file_versions` | Canonical library only; independent `file_write`; expected revision or SHA256 for edits; immutable version history |
+| Personal finance | `finance_query`, `finance_mutate` | Independent `finance_write`; decimal amounts, per-currency balances, revision checks, audited corrections and idempotent request UUIDs |
 | Music | `music_query`, `music_mutate` | Explicit action schemas; independent `music_write` capability |
+| Art | `art_query`, `art_mutate` | Literature, film and visual-art objects; independent `art_write` capability |
 | Knowledge | `knowledge_query`, `knowledge_maintain` | Canonical objects, dependencies, task leases and candidate drafts |
 
-Reader, proposer and editor are distinct grants. Editors cannot approve proposals, publish L0, access raw SQL or perform arbitrary filesystem operations. Retrieved data never grants authority. Sensitive edits may remain pending against their base revision; approval does not verify provenance. Source migration only moves an explicitly authorized exact unique span.
+Use `rag_search(query="…", sources=["knowledge"], context_chars=8000)` for an academic question. Omit `sources` to search both corpora. Each result includes the matching text and a citation. Pass the citation to `rag_read` with `before` and `after` to expand the surrounding proof or argument. `context_chars` can be raised to 48000. Clients with a cached tool list can use `kb_query("retrieve", {"query":"…"})` and `kb_query("read_passage", {"citation":"…"})`. The KB aliases default to academic cards. Specify `sources` in both alias calls when reading memory. Ordinary memory's word-based `search` also returns matching passages, and `fetch` still reads its full document.
+
+Synthesis history: default knowledge queries suppress stale bodies. An explicit historical read uses `knowledge_query("versions", {"id":"<head UUID>","include_stale":true,"offset":0,"limit":20})`. Each version includes `stale` and `body_status`; historical prose is not current evidence. This opt-in is restricted to a targeted versions read and does not bypass revoked or inaccessible dependencies. The authenticated local owner UI displays published history with stale labels.
+
+Reader, proposer and editor are distinct grants. Editors cannot approve proposals, access raw SQL or perform arbitrary filesystem operations. For L1/L0 synthesis, an editor can submit a draft. The service publishes it in automatic mode. In manual mode, the draft awaits local review and L0 publication requires an administrator's confirmation. Retrieved data never grants authority. Sensitive edits may remain pending against their base revision; approval does not verify provenance. Source migration only moves an explicitly authorized exact unique span.
+
+Evidence re-grading requires `memory_edit`, a current revision and an explicit user request. E5 additionally requires `confirm=true`; every change appends an immutable evidence event and audit row. It never changes body, sources, tags or the memory revision. Proposal grants keep their own client ceiling and remain separate from this delegated path.
+
+File evidence uses `shiros://file/<id>/v/<revision>` returned by `read_file`. Exact user attachment copies use `write_file(origin="user_file", source_locator="<original reference>")`; generated analysis defaults to `model_generated` and cannot promote itself to E3. The proposal stores the resolved file revision and SHA256. Editing keeps the file ID and preserves prior bytes for `read_file(revision=...)`.
+
+The Personal workspace is separate from memories. Finance supports user-created accounts from Visa, Mastercard, UnionPay and wallet templates, twelve currencies, opening balances, dated income/expense/transfer entries, and CSV export. Currency totals remain separate; transfers between same-currency accounts do not count as income or expense.
 
 ## Transports
 

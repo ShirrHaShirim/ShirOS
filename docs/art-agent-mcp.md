@@ -1,5 +1,7 @@
 # 非音乐艺术库 MCP · v0.8.7
 
+2026-10-22 正文导入修复：文学 `text-save` 的 `body` 上限为 10,000,000 个 Unicode 字符，`schema.literature_text_max_chars` 可查询当前值。作品详情也返回 `text_limits.max_chars`。正文按作品源文本校验；具体凭据仍拒绝写入。网页支持本机 TXT / Markdown 读取和编码选择，文件在点击保存前不会上传。
+
 艺术资料沿用网页和桌面的同一数据库、稳定 ID、修订与历史，不另建 Agent 数据副本。适用领域：literature、film、painting、sculpture（显示为装置）、photography、architecture、stage。音乐继续使用 music_query / music_mutate。
 
 ## 接入与授权

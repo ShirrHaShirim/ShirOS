@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import re
+from collections.abc import Iterable
 from datetime import date, datetime
 from threading import Event as ThreadEvent
 from typing import Any, Literal
@@ -19,7 +20,8 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import Connection, Engine, text
 
-from shiros.adapters.database.records import insert_record, lock_writes, next_sequence
+from shiros.adapters.database.records import insert_record, lock_resources, next_sequence
+from shiros.content_review import active, art_safe, review_mutation, transaction
 from shiros.core.events import Event
 from shiros.core.privacy import SECRET, PrivacyInput, RuleBasedPrivacyPolicy, Sensitivity
 from shiros.core.records import EntityRecord, PersistenceMetadata, Source
@@ -35,9 +37,11 @@ from shiros.domains import (
     music_taxonomy,
 )
 from shiros.domains.music_browse import WorkCoverage
+from shiros.domains.music_browse import clear_cache as clear_coverage_cache
 from shiros.domains.music_classes import MusicClass
 from shiros.domains.music_identity_catalogue import PART_ROLES, ui_catalogue
 from shiros.domains.music_images import normalize
+from shiros.domains.music_images import variant as image_variant
 from shiros.domains.music_review_history import original_date, parse_reviews
 from shiros.identity import DatabasePermissions, audit
 
@@ -64,6 +68,25 @@ Role = Literal[
 ]
 Status = Literal["wishlist", "listening", "listened"]
 
+# Limited recovery of legacy empty profile keys lost by the old Track save path.
+TRACK_EMPTY_PROFILE_RECOVERY = {
+    "roles": [],
+    "medium": "",
+    "aliases": [],
+    "born_on": None,
+    "country": "",
+    "died_on": None,
+    "edition": "",
+    "work_form": "",
+    "founded_on": "",
+    "composed_on": "",
+    "music_class": "",
+    "released_on": None,
+    "dissolved_on": "",
+    "official_url": "",
+    "recording_history": "",
+}
+
 
 class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
@@ -74,8 +97,8 @@ class RelationInput(Input):
     role: Role
     started_on: date | None = None
     ended_on: date | None = None
-    source_text: str = Field(default="", max_length=5000)
-    performance_role: str = Field(default="", max_length=100)
+    source_text: str | None = Field(default="", max_length=5000)
+    performance_role: str | None = Field(default="", max_length=100)
 
     @model_validator(mode="after")
     def dates_valid(self) -> "RelationInput":
@@ -128,7 +151,7 @@ class ObjectInput(Input):
     aliases: list[str] = Field(default_factory=list, max_length=50)
     roles: list[str] = Field(default_factory=list, max_length=30)
     recorded_on: date | None = None
-    location: str = Field(default="", max_length=500)
+    location: str | None = Field(default="", max_length=500)
     work_form: Literal["", "album", "collection", "folder"] = ""
     recording_form: Literal["", "album", "compilation"] = ""
     release_form: Literal["", "album", "compilation"] = ""
@@ -251,6 +274,28 @@ class ImageFrameInput(Input):
     zoom: float = Field(default=1, ge=1, le=4)
 
 
+class TaxonomySource(Input):
+    title: str = Field(min_length=1, max_length=500)
+    url: str = Field(min_length=1, max_length=2000, pattern=r"^https?://")
+    locator: str = Field(default="", max_length=500)
+    access: Literal["full_text", "extract", "abstract", "catalogue"]
+
+
+class TaxonomyConcept(Input):
+    kind: Literal["concept", "group"] = "concept"
+    facet: Literal["genre", "medium", "period", "style", "technique", "practice", "tradition"]
+    also_facets: list[str] = Field(default_factory=list, max_length=7)
+    parent_relation: Literal["broader", "navigation", "root"] = "broader"
+    definition: str = Field(min_length=1, max_length=2000)
+    scope_note: str = Field(default="", max_length=4000)
+    division_basis: str = Field(default="", max_length=2000)
+    parent_reason: str = Field(default="", max_length=2000)
+    browse_genre_ids: list[UUID] = Field(default_factory=list, max_length=50)
+    aliases: list[str] = Field(default_factory=list, max_length=30)
+    related_terms: list[str] = Field(default_factory=list, max_length=30)
+    sources: list[TaxonomySource] = Field(min_length=1, max_length=20)
+
+
 class MusicRequest(Input):
     id: UUID | None = None
     revision: int | None = Field(default=None, ge=1)
@@ -273,6 +318,7 @@ class MusicRequest(Input):
     root_recordings: bool = False
     parent_recording_id: UUID | None = None
     include_child_works: bool = False
+    include_related: bool = True
     source_revisions: dict[UUID, int] = Field(default_factory=dict, max_length=100)
     recording_id: UUID | None = None
     recording_works_id: UUID | None = None
@@ -289,20 +335,25 @@ class MusicRequest(Input):
         "recording_order",
         "catalog_order",
     ] = "newest"
+    group_releases: bool = False
     date_from: date | None = None
     date_to: date | None = None
     status: Status | None = None
     tag_id: UUID | None = None
     genre_id: UUID | None = None
+    genre_all_ids: list[UUID] = Field(default_factory=list, max_length=8)
     identity_id: UUID | None = None
     untagged: bool = False
     namespace: Literal["tag", "genre", "identity"] = "tag"
+    concept: TaxonomyConcept | None = None
     music_class: MusicClass = ""
     relations: list[RelationInput] = Field(default_factory=list, max_length=100)
     relation_role: Role | None = None
     name: str = Field(default="", max_length=64)
     parent_id: UUID | None = None
+    upload_request_id: UUID | None = None
     image_data: str = Field(default="", max_length=11184812)
+    image_variant: Literal["full", "card", "hero"] = "full"
     image_frame: ImageFrameInput | None = None
     image_source_url: str = Field(default="", max_length=2000)
     image_credit: str = Field(default="", max_length=1000)
@@ -315,6 +366,8 @@ class MusicRequest(Input):
     rating_max: int | None = Field(default=None, ge=0, le=7)
     unrated: bool = False
     track: TrackInput | None = None
+    profile_restore: dict[str, Any] | None = None
+    history_revision: int | None = Field(default=None, ge=1, strict=True)
     release_revision: int | None = Field(default=None, ge=1)
     comment: str = Field(default="", max_length=20000)
     review_id: UUID | None = None
@@ -336,6 +389,7 @@ class MusicRequest(Input):
     filename: str = Field(default="douban.json", max_length=250)
     sync_status: bool = False
     metadata: dict[str, Any] = Field(default_factory=dict)
+    batch_id: UUID | None = None
     object_ids: list[UUID] = Field(default_factory=list, max_length=100)
     # Lifecycle authorization. confirm is only accepted when it is explicitly true, so
     # a destructive request can never proceed on a defaulted value.
@@ -344,7 +398,13 @@ class MusicRequest(Input):
     renumber_tracks: bool = False
 
 
+class MusicQueryRequest(MusicRequest):
+    mode: Literal["light", "medium", "deep"] = "deep"
+
+
 def _safe(value: str) -> str:
+    if active():
+        return art_safe(value)
     # Canonical catalogue UUIDs can contain numeric groups that resemble phones.
     # Protect only this exact identifier syntax; surrounding prose is still checked.
     inspected = re.sub(
@@ -368,7 +428,9 @@ def _public_url(value: str) -> str:
         or parsed.password
     ):
         raise ValueError("music.invalid_url")
-    if SECRET.search(value):
+    if active():
+        art_safe(value)
+    elif SECRET.search(value):
         raise PermissionError("privacy.unsafe_music")
     return value
 
@@ -395,6 +457,16 @@ def _rows(c: Connection, sql: str, **params: Any) -> list[dict[str, Any]]:
 def _search_pattern(term: str) -> str:
     """User-entered percent and underscore characters are literal, not SQL wildcards."""
     return "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+# Imported profiles keep partial dates such as "1996". A direct cast would fail the
+# whole date sort with a 503, so only a complete ISO date or a bare year is read.
+_RELEASED_ON_DATE = (
+    "CASE WHEN profile.data->>'released_on' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' "
+    "THEN CAST(profile.data->>'released_on' AS date) "
+    "WHEN profile.data->>'released_on' ~ '^[0-9]{4}$' "
+    "THEN make_date(CAST(profile.data->>'released_on' AS integer),1,1) END"
+)
 
 
 def _object(c: Connection, scope: UUID, identifier: UUID) -> dict[str, Any]:
@@ -492,7 +564,7 @@ def _event(
 
 RELATION_KINDS = {
     "composer": {"person", "group", "organization"},
-    "arranger": {"person"},
+    "arranger": {"person", "group"},
     "conductor": {"person"},
     "performer": {"person", "group", "organization"},
     "singer": {"person"},
@@ -578,6 +650,8 @@ def _relations(
         c, scope, [identifier] + [r.object_id for r in relations if r.role in ("work", "recording")]
     )
     for relation in relations:
+        if relation.source_text is None or relation.performance_role is None:
+            raise ValueError("music.invalid_relation_details")
         target = _object(c, scope, relation.object_id)
         if relation.performance_role and (
             relation.role != PART_ROLES[relation.performance_role]
@@ -630,8 +704,6 @@ def _relations(
         if relation.role == "reissue_of" and subject["kind"] != "release":
             raise ValueError("music.invalid_relation")
         if not unchanged or classes or (relation.performance_role or "") != (old_part or ""):
-            if relation.role == "conductor" and "classical" not in classes:
-                raise ValueError("music.class_relation_mismatch")
             if relation.performance_role and not classes.intersection(
                 music_classes.PART_CLASSES[relation.performance_role]
             ):
@@ -661,6 +733,78 @@ def _relations(
         )
 
 
+def _replace_relations(
+    c: Connection, scope: UUID, identifier: UUID, relations: list[RelationInput]
+) -> None:
+    """Replace edges while preserving omitted detail values and absent legacy rows."""
+    old_rows = _rows(
+        c,
+        "SELECT r.object_id,r.role,d.subject_id IS NOT NULL AS has_detail,"
+        "d.started_on,d.ended_on,d.source_text,d.performance_role FROM music_relations r "
+        "LEFT JOIN music_relation_details d USING(subject_id,object_id,role) "
+        "WHERE r.scope_id=:s AND r.subject_id=:id",
+        s=scope,
+        id=identifier,
+    )
+    old = {(row["object_id"], row["role"]): row for row in old_rows}
+    fields = ("started_on", "ended_on", "source_text", "performance_role")
+    normalized: list[RelationInput] = []
+    missing_details: set[tuple[UUID, str]] = set()
+    seen: set[tuple[UUID, str]] = set()
+    for relation in relations:
+        key = (relation.object_id, relation.role)
+        seen.add(key)
+        # Repeated edges retain the existing last-entry-wins behavior.
+        missing_details.discard(key)
+        previous = old.get(key)
+        supplied = relation.model_fields_set
+        if previous is None or not previous["has_detail"]:
+            nonempty_edit = any(
+                field in supplied and getattr(relation, field) is not None for field in fields
+            )
+            null_text = any(
+                field in supplied and getattr(relation, field) is None
+                for field in ("source_text", "performance_role")
+            )
+            if null_text and nonempty_edit:
+                raise ValueError("music.invalid_relation_details")
+            # An explicitly null new edge has the same representable form as a
+            # legacy edge with no detail row; omitted new fields keep old defaults.
+            if not nonempty_edit and (previous is not None or null_text):
+                missing_details.add(key)
+        values: dict[str, Any] = {"object_id": relation.object_id, "role": relation.role}
+        for field in fields:
+            if field in supplied:
+                value = getattr(relation, field)
+                if field in ("source_text", "performance_role") and value is None:
+                    if key not in missing_details:
+                        raise ValueError("music.invalid_relation_details")
+                    value = ""
+            elif previous is not None and previous["has_detail"]:
+                value = previous[field]
+            else:
+                value = "" if field in ("source_text", "performance_role") else None
+            values[field] = value
+        normalized.append(RelationInput.model_validate(values))
+    for object_id, role in old.keys() - seen:
+        c.execute(
+            text(
+                "DELETE FROM music_relations WHERE scope_id=:s AND subject_id=:id "
+                "AND object_id=:o AND role=:r"
+            ),
+            {"s": scope, "id": identifier, "o": object_id, "r": role},
+        )
+    _relations(c, scope, identifier, normalized, set(old))
+    for object_id, role in missing_details:
+        c.execute(
+            text(
+                "DELETE FROM music_relation_details WHERE scope_id=:s AND subject_id=:id "
+                "AND object_id=:o AND role=:r"
+            ),
+            {"s": scope, "id": identifier, "o": object_id, "r": role},
+        )
+
+
 def _rating(c: Connection, scope: UUID, identifier: UUID) -> int | None:
     from shiros.domains import music_lifecycle
 
@@ -685,6 +829,7 @@ def _detail(
     *,
     for_snapshot: bool = False,
     snapshot: dict[str, Any] | None = None,
+    include_related: bool = True,
 ) -> dict[str, Any]:
     if snapshot is not None:
         item = dict(snapshot)
@@ -735,14 +880,18 @@ def _detail(
         id=identifier,
         s=scope,
     )
-    item["related"] = _rows(
-        c,
-        "SELECT r.role,o.id,o.title,o.kind FROM music_relations r JOIN "
-        "music_objects o ON o.id=r.subject_id WHERE r.object_id=:id "
-        "AND r.scope_id=:s AND r.role<>'parent_recording'",
-        id=identifier,
-        s=scope,
-    )
+    if include_related:
+        # Incoming references. The web client never renders this list, and for a
+        # prolific composer it is the bulk of the detail payload (about 125 KB of
+        # 129 KB), so browser detail requests opt out.
+        item["related"] = _rows(
+            c,
+            "SELECT r.role,o.id,o.title,o.kind FROM music_relations r JOIN "
+            "music_objects o ON o.id=r.subject_id WHERE r.object_id=:id "
+            "AND r.scope_id=:s AND r.role<>'parent_recording'",
+            id=identifier,
+            s=scope,
+        )
     item["legacy_catalog_relations"] = _rows(
         c,
         "SELECT r.object_id,o.title,redirect.category_code,redirect.composer_id "
@@ -1078,6 +1227,7 @@ def _stored_object(c: Connection, scope: UUID, identifier: UUID) -> dict[str, An
                 or {}
             ).items()
             if key in ObjectInput.model_fields
+            and not (stored["kind"] == "recording" and key in {"location", "recorded_on"})
         }
     )
     return stored
@@ -1112,7 +1262,33 @@ def _merge_object(
     merged = {key: getattr(value, key) for key in ObjectInput.model_fields}
     for key in ObjectInput.model_fields:
         if key not in declared and key in stored:
-            merged[key] = stored[key]
+            # Some legacy Recordings contain Work-only class fields. Validate
+            # well-formed, unedited legacy values as defaults; _save still retains
+            # the raw profile and explicit edits still undergo full validation.
+            if kind == "recording" and key in {"music_class", "music_classes"}:
+                allowed_classes = set(music_classes.CLASSES) | {""}
+                legacy = stored[key]
+                if key == "music_class" and isinstance(legacy, str) and legacy in allowed_classes:
+                    continue
+                if (
+                    key == "music_classes"
+                    and isinstance(legacy, list)
+                    and len(legacy) <= 8
+                    and all(isinstance(x, str) and x in allowed_classes for x in legacy)
+                ):
+                    continue
+            # Legacy profiles can contain JSON null for fields whose current input
+            # model requires a string or list. Validate using the model default, but
+            # leave the stored value untouched when persisting the patch.
+            field = ObjectInput.model_fields[key]
+            if key == "location" and kind == "recording":
+                merged[key] = stored[key]
+            elif key in {"born_on", "died_on", "released_on"} and stored[key] == "":
+                # Historical empty dates are valid absence for validation only.
+                # _save preserves the unsubmitted raw profile value unchanged.
+                merged[key] = None
+            elif stored[key] is not None or field.default is None:
+                merged[key] = stored[key]
     merged["kind"] = kind
     # Tracks are append-only records with their own ids, positions and history.
     merged["tracks"] = list(value.tracks)
@@ -1165,6 +1341,7 @@ def _save(
     catalog_explicit: bool = True,
     classes_explicit: bool = True,
     snapshot_result: dict[str, Any] | None = None,
+    profile_fields_set: set[str] | None = None,
 ) -> UUID:
     _safe(value.catalogue or "")
     creating = identifier is None
@@ -1219,20 +1396,11 @@ def _save(
             "official_url",
         },
     )
-    # Picture credits belong to immutable image identities, not editable form data.
-    for field in (
-        "lyrics",
-        "critical_reception",
-        "recording_history",
-        "music_class",
-        "music_classes",
-    ):
-        if field not in value.model_fields_set and field in previous_profile:
-            profile[field] = previous_profile[field]
-    if previous_profile.get("image_attributions"):
-        profile["image_attributions"] = previous_profile["image_attributions"]
-    if previous_profile.get("image_frames"):
-        profile["image_frames"] = previous_profile["image_frames"]
+    if not creating:
+        # Merge only submitted fields into the raw profile. This preserves unknown
+        # keys, absent keys, and the exact representation of unedited empty values.
+        fields = profile_fields_set if profile_fields_set is not None else value.model_fields_set
+        profile = {**previous_profile, **{k: v for k, v in profile.items() if k in fields}}
     _safe_profile(profile)
     c.execute(
         text(
@@ -1272,14 +1440,16 @@ def _save(
                 "INSERT INTO music_recordings(id,recorded_on,location) VALUES (:id,:d,:l) "
                 "ON CONFLICT(id) DO UPDATE SET recorded_on=:d,location=:l"
             ),
-            {"id": identifier, "d": value.recorded_on, "l": _safe(value.location)},
+            {
+                "id": identifier,
+                "d": value.recorded_on,
+                "l": _safe(value.location) if value.location is not None else None,
+            },
         )
     if replace_relations:
         # Only a submitted relation list replaces the stored one; a patch that omits it
         # leaves every existing credit, date and source text untouched.
-        existing_relations = _relation_keys(c, scope, identifier)
-        c.execute(text("DELETE FROM music_relations WHERE subject_id=:id"), {"id": identifier})
-        _relations(c, scope, identifier, value.relations, existing_relations)
+        _replace_relations(c, scope, identifier, value.relations)
     if "tag" in taxonomy:
         music_taxonomy.assign(c, scope, identifier, "tag", value.tag_ids)
     if "identity" in taxonomy:
@@ -1488,6 +1658,7 @@ def parse_douban(content: str, format: str) -> list[dict[str, Any]]:
 
 
 READ_ACTIONS = {
+    "image-upload-status",
     "browse-context",
     "catalog-candidates",
     "catalog-tree",
@@ -1574,7 +1745,7 @@ def _consolidate_recordings(
     for part in parts:
         relations += _editable_relations(part)
     for relation in relations:
-        relation.source_text = relation.source_text.replace("相应子录音", "发行曲目")
+        relation.source_text = (relation.source_text or "").replace("相应子录音", "发行曲目")
     values["relations"] = unique(relations)
     values["tag_ids"] = [node["id"] for node in target["tags"]]
     values["aliases"] = list(
@@ -1653,10 +1824,10 @@ def _consolidate_recordings(
 
 
 def _reclassify(c: Connection, actor: UUID, scope: UUID, r: MusicRequest) -> dict[str, Any]:
-    """Controlled Person -> Group/Organization reclassification.
+    """Controlled artist-kind correction preserving the existing identity.
 
     Kind is identity, so this is deliberately narrower than save: it only accepts a
-    live Person, requires an explicit confirmation and reason, checks every existing
+    supported kind pair, requires an explicit confirmation and reason, checks every existing
     relation role against the target kind, and records a normal revision snapshot.
     It never merges across kinds; callers merge same-kind records afterwards.
     """
@@ -1667,10 +1838,12 @@ def _reclassify(c: Connection, actor: UUID, scope: UUID, r: MusicRequest) -> dic
     if not r.reason.strip():
         raise ValueError("music.reclassify_reason_required")
     target_kind = r.kind
-    if target_kind not in ("group", "organization"):
+    if target_kind not in ("person", "group", "organization"):
         raise ValueError("music.reclassify_kind_invalid")
     item = _object(c, scope, r.id)
-    if item["kind"] != "person":
+    if (item["kind"], target_kind) not in {
+        ("person", "group"), ("person", "organization"), ("group", "person")
+    }:
         raise ValueError("music.reclassify_person_only")
     if item["revision"] != r.revision:
         raise ValueError("music.revision_conflict")
@@ -1694,6 +1867,15 @@ def _reclassify(c: Connection, actor: UUID, scope: UUID, r: MusicRequest) -> dic
     )
     if bad_out or bad_in:
         raise ValueError("music.reclassify_relation_conflict")
+    profile = c.scalar(
+        text("SELECT data FROM music_profiles WHERE id=:id AND scope_id=:s"),
+        {"id": r.id, "s": scope},
+    )
+    if target_kind == "person" and isinstance(profile, dict) and any(
+        profile.get(field) for field in ("founded_on", "dissolved_on")
+    ):
+        # Formation dates cannot be silently reinterpreted as someone's lifespan.
+        raise ValueError("music.reclassify_profile_conflict")
     before = {"kind": item["kind"], "revision": item["revision"]}
     c.execute(
         text("UPDATE music_object_records SET kind=:k WHERE id=:id AND scope_id=:s"),
@@ -1701,11 +1883,7 @@ def _reclassify(c: Connection, actor: UUID, scope: UUID, r: MusicRequest) -> dic
     )
     # Person-only dates become the corresponding group/organization dates when the
     # target fields are still empty. Unknown values stay unknown, never invented.
-    profile = c.scalar(
-        text("SELECT data FROM music_profiles WHERE id=:id AND scope_id=:s"),
-        {"id": r.id, "s": scope},
-    )
-    if isinstance(profile, dict):
+    if item["kind"] == "person" and isinstance(profile, dict):
         changed = False
         for old, new in (("born_on", "founded_on"), ("died_on", "dissolved_on")):
             if profile.get(old):
@@ -1738,34 +1916,105 @@ class MusicService:
     def __init__(self, engine: Engine, actor: UUID, scope: UUID) -> None:
         self.engine, self.actor, self.scope = engine, actor, scope
 
+    def query(self, action: str, request: MusicQueryRequest) -> dict[str, Any]:
+        """Read a music MCP action, applying relevance ranking to free-text queries."""
+        if action not in READ_ACTIONS:
+            raise ValueError("music.invalid_action")
+        if (
+            action not in {"list", "relation-options"}
+            or not request.query.strip()
+            or (action == "list" and "sort" in request.model_fields_set)
+        ):
+            return self.run(action, request)
+
+        from shiros.domains.music_ranked_search import ranked_catalog
+
+        result = ranked_catalog(lambda value: self.run(action, value), request)
+        with self.engine.connect() as conn:
+            DatabasePermissions(conn).require(self.actor, self.scope, "read")
+            items = result["items"]
+            if items:
+                rows = conn.execute(
+                    text(
+                        "SELECT id,title,revision FROM music_objects WHERE scope_id=:scope "
+                        "AND id=ANY(CAST(:ids AS uuid[]))"
+                    ),
+                    {"scope": self.scope, "ids": [item["id"] for item in items]},
+                )
+                current = {str(row.id): (row.title, row.revision) for row in rows}
+                result["items"] = [
+                    item for item in items
+                    if str(item["id"]) in current and current[str(item["id"])][0] == item["title"]
+                    and ("revision" not in item or current[str(item["id"])][1] == item["revision"])
+                ]
+        return result
+
     def run(
+        self, action: str, request: MusicRequest, *, cancelled: ThreadEvent | None = None
+    ) -> dict[str, Any]:
+        if action == "image-upload-status":
+            from shiros.domains.music_upload_requests import status
+
+            return status(self, request)
+        if action in READ_ACTIONS:
+            return self._execute(action, request, cancelled=cancelled)
+        if action == "image-upload" and request.upload_request_id is not None and not active():
+            from shiros.domains.music_upload_requests import run_upload
+
+            return run_upload(self, request, cancelled)
+        return review_mutation(
+            self,
+            "music",
+            action,
+            request,
+            lambda: self._execute(action, request, cancelled=cancelled),
+        )
+
+    def _execute(
         self, action: str, request: MusicRequest, *, cancelled: ThreadEvent | None = None
     ) -> dict[str, Any]:
         prepared_image = None
         if action == "image-upload":
-            with self.engine.connect() as c:
+            with transaction(self.engine) as c:
                 permissions = DatabasePermissions(c)
                 permissions.require(self.actor, self.scope, "read")
                 permissions.require(self.actor, self.scope, "music_write")
-            prepared_image = normalize(request.image_data)
-        connection = self.engine.connect()
-        if action == "list" and request.query.strip():
-            connection = connection.execution_options(isolation_level="REPEATABLE READ")
-        with connection as c, c.begin():
+            if request.upload_request_id is not None:
+                from shiros.domains.music_upload_requests import normalize_timed
+
+                prepared_image = normalize_timed(normalize, request.image_data)
+            else:
+                prepared_image = normalize(request.image_data)
+        with transaction(
+            self.engine, repeatable=action == "list" and bool(request.query.strip())
+        ) as c:
             permissions = DatabasePermissions(c)
             permissions.require(self.actor, self.scope, "read")
             if action not in READ_ACTIONS or action == "import-preview":
                 # Explicit new domain right; memory editor permission alone is insufficient.
                 permissions.require(self.actor, self.scope, "music_write")
             if action not in READ_ACTIONS:
-                lock_writes(c)
+                from shiros.domains.music_writes import lock_request
+
+                if request.batch_id is not None:
+                    c.execute(
+                        text("SELECT set_config('shiros.batch_id',:batch,true)"),
+                        {"batch": str(request.batch_id)},
+                    )
+                lock_request(c, self.scope, action, request)
             if action == "list" and request.query.strip():
                 from shiros.domains.music_search_cancel import cancellation
 
                 c.execute(text("SET LOCAL statement_timeout='10s'"))
                 with cancellation(c, cancelled):
-                    return self._run(c, action, request, prepared_image=prepared_image)
-            return self._run(c, action, request, prepared_image=prepared_image)
+                    result = self._run(
+                        c, action, request, prepared_image=prepared_image, cancelled=cancelled
+                    )
+            else:
+                result = self._run(c, action, request, prepared_image=prepared_image)
+        if action not in READ_ACTIONS:
+            clear_coverage_cache()
+        return result
 
     def _run(
         self,
@@ -1774,6 +2023,7 @@ class MusicService:
         r: MusicRequest,
         *,
         prepared_image: tuple[bytes, int, int] | None = None,
+        cancelled: ThreadEvent | None = None,
     ) -> dict[str, Any]:
         actor, scope = self.actor, self.scope
         from shiros.domains import music_lifecycle
@@ -1853,7 +2103,7 @@ class MusicService:
                 raise ValueError("music.id_required")
             if _object(c, scope, r.id)["kind"] not in ("person", "group", "organization"):
                 raise ValueError("music.identity_people_only")
-            return {"items": music_profiles.sections(c, scope, r.id, r.root_works)}
+            return {"items": music_profiles.sections(c, scope, r.id, r.root_works, r.root_recordings)}
         if action == "relation-options":
             # The editor needs names, not each candidate's complete history and tracks.
             where = ["o.scope_id=:s", "o.kind=ANY(:kinds)"]
@@ -1917,7 +2167,8 @@ class MusicService:
                 music_taxonomy.get_node(c, scope, r.id)
             return {
                 "node": music_taxonomy.save_node(
-                    c, actor, scope, r.namespace, r.name, r.parent_id, r.id, r.revision
+                    c, actor, scope, r.namespace, r.name, r.parent_id, r.id, r.revision,
+                    concept=r.concept.model_dump(mode="json") if r.concept is not None else None,
                 )
             }
         if action == "taxonomy-delete":
@@ -1925,6 +2176,8 @@ class MusicService:
                 raise ValueError("music.id_required")
             return music_taxonomy.delete_node(c, actor, scope, r.id, r.revision)
         if action == "image-read":
+            if r.id is None:
+                raise ValueError("music.id_required")
             rows = _rows(
                 c,
                 "SELECT content,media_type FROM music_images WHERE id=:id AND scope_id=:s",
@@ -1933,7 +2186,13 @@ class MusicService:
             )
             if not rows:
                 raise ValueError("music.image_not_found")
-            return {"data": bytes(rows[0]["content"]), "media_type": rows[0]["media_type"]}
+            content = bytes(rows[0]["content"])
+            if r.image_variant != "full":
+                return {
+                    "data": image_variant(r.id, content, r.image_variant),
+                    "media_type": "image/webp",
+                }
+            return {"data": content, "media_type": rows[0]["media_type"]}
         if action == "list":
             if r.sort == "catalog_order" and (r.kind != "work" or r.cross_library):
                 raise ValueError("music.invalid_filter")
@@ -2153,6 +2412,7 @@ class MusicService:
                     [params[p] for p in search_parameters],
                     root_works=r.root_works,
                     kinds=reachable_kinds,
+                    cancelled=cancelled,
                 )
                 where.append("o.id=ANY(:search_ids)")
             if r.status:
@@ -2178,7 +2438,7 @@ class MusicService:
                 if r.date_from and r.date_to and r.date_from > r.date_to:
                     raise ValueError("music.invalid_filter")
                 where.append(
-                    "COALESCE(rec.recorded_on,CAST(profile.data->>'released_on' AS date)) "
+                    "COALESCE(rec.recorded_on," + _RELEASED_ON_DATE + ") "
                     "BETWEEN :date_from AND :date_to"
                 )
                 params.update(date_from=r.date_from or date.min, date_to=r.date_to or date.max)
@@ -2190,7 +2450,19 @@ class MusicService:
                     "ON n.id=l.node_id WHERE l.object_id=o.id AND l.namespace='tag' "
                     "AND NOT n.deleted)"
                 )
-            for node_id, namespace in ((r.tag_id, "tag"), (r.genre_id, "genre")):
+            genre_filters = list(dict.fromkeys(
+                ([r.genre_id] if r.genre_id else []) + r.genre_all_ids
+            ))
+            if len(genre_filters) > 1:
+                for node_id in genre_filters:
+                    if music_taxonomy.get_node(c, scope, node_id)["namespace"] != "genre":
+                        raise ValueError("music.taxonomy_namespace")
+                where.append(music_list.genre_intersection_predicate(
+                    c, scope, genre_filters, params,
+                    root_works=r.root_works, kinds=reachable_kinds,
+                ))
+            single_genre = genre_filters[0] if len(genre_filters) == 1 else None
+            for node_id, namespace in ((r.tag_id, "tag"), (single_genre, "genre")):
                 if node_id:
                     if music_taxonomy.get_node(c, scope, node_id)["namespace"] != namespace:
                         raise ValueError("music.taxonomy_namespace")
@@ -2256,16 +2528,16 @@ class MusicService:
             )
             if r.view in ("featured", "frequent"):
                 where.append(history_projection.membership_predicate)
-            table_joins = (
-                " FROM music_objects o LEFT JOIN music_releases release ON release.id=o.id "
+            object_joins = (
+                " LEFT JOIN music_releases release ON release.id=o.id "
                 "LEFT JOIN music_recordings rec ON rec.id=o.id "
                 "LEFT JOIN music_profiles profile ON profile.id=o.id "
             )
+            table_joins = " FROM music_objects o" + object_joins
             # The latest-review lateral always yields exactly one row, so the count
             # only pays for it when a predicate actually reads it.
             review_join = history_projection.review_join
             conditions = "WHERE " + " AND ".join(where)
-            joins = table_joins + review_join + conditions
             count_joins = table_joins + (review_join if review_predicate else "") + conditions
             ordering = {
                 "catalog_order": "music_catalog_sort_key(o.title) ASC",
@@ -2273,9 +2545,9 @@ class MusicService:
                 "updated": "o.updated_at DESC",
                 "title_asc": "o.title ASC",
                 "title_desc": "o.title DESC",
-                "date_desc": "COALESCE(rec.recorded_on,CAST(profile.data->>'released_on' AS date),"
+                "date_desc": "COALESCE(rec.recorded_on," + _RELEASED_ON_DATE + ","
                 "make_date(release.release_year,1,1)) DESC NULLS LAST",
-                "date_asc": "COALESCE(rec.recorded_on,CAST(profile.data->>'released_on' AS date),"
+                "date_asc": "COALESCE(rec.recorded_on," + _RELEASED_ON_DATE + ","
                 "make_date(release.release_year,1,1)) ASC NULLS LAST",
                 "rating_desc": (
                     "(CASE WHEN o.kind='recording' AND "
@@ -2308,12 +2580,37 @@ class MusicService:
                     "JOIN music_relations tw ON tw.subject_id=t.id AND tw.scope_id=t.scope_id "
                     "AND tw.role='work' AND tw.object_id=o.id WHERE t.scope_id=:s AND t.active "
                     "AND t.release_id=ANY(:parent_releases)) END) ASC NULLS LAST,"
+                    # Only infer an opus member number when every explicit Op/No pair
+                    # agrees and matches the unique opus number of the parent collection.
+                    "(CASE WHEN (SELECT data->>'work_form' FROM music_profiles "
+                    "WHERE id=:parent_work AND scope_id=:s)='collection' THEN "
+                    "(SELECT CASE WHEN count(DISTINCT "
+                    "(m.parts[1]::numeric,lower(m.parts[2]),m.parts[3]::numeric))=1 "
+                    "AND min(m.parts[1]::numeric)=:parent_opus "
+                    "AND min(lower(m.parts[2]))=:parent_opus_suffix "
+                    "THEN min(m.parts[3]::numeric) END "
+                    "FROM music_works w CROSS JOIN LATERAL regexp_matches("
+                    "COALESCE(w.catalogue,'') || ' ' || o.title,:opus_member_pattern,'g') "
+                    "AS m(parts) WHERE w.id=o.id) END) ASC NULLS LAST,"
                     "(SELECT substring(w.catalogue FROM '[0-9]+')::numeric FROM music_works w "
                     "WHERE w.id=o.id) ASC NULLS LAST,"
                     "substring(o.title FROM '[0-9]+')::numeric ASC NULLS LAST,o.title ASC"
                 ),
             }[r.sort]
             if r.sort == "work_order" and r.parent_work_id is not None:
+                parent_title = _object(c, scope, r.parent_work_id)["title"]
+                opus_numbers = {
+                    (int(n), suffix.lower())
+                    for n, suffix in re.findall(
+                        r"\bop\.?\s*(\d+)([a-z]?)\b", parent_title, re.I | re.ASCII
+                    )
+                }
+                parent_opus = next(iter(opus_numbers)) if len(opus_numbers) == 1 else (None, None)
+                params["parent_opus"], params["parent_opus_suffix"] = parent_opus
+                params["opus_member_pattern"] = (
+                    r"(?i)(?:^|[^[:alnum:]])op[.]?[[:space:]]*([0-9]+)([a-z]?)"
+                    r"[[:space:]]+no[.]?[[:space:]]*([0-9]+)"
+                )
                 # Releases that reach the parent work; the view rebuilt every path in
                 # the scope once per candidate row instead.
                 params["parent_releases"] = music_list.backward(
@@ -2344,15 +2641,15 @@ class MusicService:
                     + ordering
                 )
             total = c.scalar(text(prefix + "SELECT count(*)" + count_joins), params)
-            items = _rows(
-                c,
-                prefix + "SELECT o.*,release.status,release.release_year,CASE WHEN EXISTS("
+            item_columns = (
+                "o.*,release.status,release.release_year,CASE WHEN EXISTS("
                 "SELECT 1 FROM music_relations parent JOIN music_objects active "
                 "ON active.id=parent.object_id WHERE parent.subject_id=o.id AND parent.scope_id=:s "
                 "AND parent.role='parent_recording') THEN NULL ELSE review.rating END AS rating,"
                 "review.rating_max AS rating_scale,profile.data->'image_frames'->"
                 "CAST(o.image_id AS text) AS image_frame,"
-                "(SELECT count(*) FROM music_relations child "
+                "(SELECT count(*) FROM music_relations child JOIN music_objects active "
+                "ON active.id=child.subject_id AND active.scope_id=child.scope_id "
                 "WHERE child.object_id=o.id AND child.scope_id=:s "
                 "AND child.role='parent_work') AS child_work_count,"
                 "(SELECT count(*) FROM music_relations child JOIN music_objects active "
@@ -2377,12 +2674,89 @@ class MusicService:
                 "FROM music_catalog_assignments a JOIN music_catalog_categories n ON "
                 "n.code=a.category_code "
                 "WHERE a.work_id=o.id AND a.scope_id=o.scope_id) AS catalog_assignments"
-                + joins
-                + " ORDER BY "
-                + ordering
-                + ",o.id LIMIT :limit OFFSET :offset",
-                **params,
             )
+            if search_parameters and isinstance(r, MusicQueryRequest):
+                # Preserve exact-alias priority when MCP reranks native candidates.
+                item_columns += ",COALESCE(profile.data->'aliases','[]'::jsonb) AS aliases"
+            group_release_rows = (
+                r.group_releases
+                and r.kind == "release"
+                and not r.query.strip()
+                and r.sort not in {"recording_order", "work_order"}
+            )
+            if group_release_rows:
+                # Stable grouping: each release joins the signature computed from all of its
+                # active tracks, then the group is anchored at the first member in the chosen
+                # existing order. A release with missing or ambiguous track links has no
+                # signature and keeps its own position.
+                signature_join = (
+                    " LEFT JOIN LATERAL ("
+                    "SELECT md5(string_agg(link.object_id::text, ',' ORDER BY "
+                    "link.object_id::text))"
+                    " AS signature FROM music_tracks t JOIN music_relations link ON"
+                    " link.subject_id=t.id AND link.scope_id=t.scope_id AND link.role='recording'"
+                    " WHERE t.release_id=o.id AND t.active AND t.scope_id=:s"
+                    " HAVING count(*)>0 AND count(*)=count(DISTINCT t.id)"
+                    " AND count(DISTINCT t.id)=(SELECT count(*) FROM music_tracks all_t"
+                    " WHERE all_t.release_id=o.id AND all_t.active AND all_t.scope_id=:s)"
+                    ") release_signature ON true"
+                )
+                cte = (prefix + ", ") if prefix else "WITH "
+                sql = (
+                    cte
+                    + "base AS (SELECT "
+                    + item_columns
+                    + ",row_number() OVER (ORDER BY "
+                    + ordering
+                    + ",o.id) AS release_row_number,release_signature.signature"
+                    + " AS release_signature "
+                    + table_joins
+                    + review_join
+                    + signature_join
+                    + " "
+                    + conditions
+                    + "), ordered AS (SELECT base.*,min(release_row_number) OVER"
+                    " (PARTITION BY COALESCE(release_signature,id::text)) AS release_group_rank"
+                    " FROM base) SELECT * FROM ordered ORDER BY release_group_rank,"
+                    "release_row_number,id LIMIT :limit OFFSET :offset"
+                )
+            else:
+                # Resolve the page's ids first. Leaving the target list on the
+                # candidate query made PostgreSQL evaluate the rating lateral and
+                # the child/catalogue subqueries for every row before OFFSET, so a
+                # deep page cost as much as the whole filtered set.
+                page_sql = (
+                    "SELECT o.id"
+                    + table_joins
+                    + (" " + review_join if review_predicate or r.sort == "rating_desc" else "")
+                    + " "
+                    + conditions
+                    + " ORDER BY "
+                    + ordering
+                    + ",o.id LIMIT :limit OFFSET :offset"
+                )
+                cte = (prefix.rstrip() + ", ") if prefix else "WITH "
+                sql = (
+                    cte
+                    + "page AS MATERIALIZED ("
+                    + page_sql
+                    + ") SELECT "
+                    + item_columns
+                    + " FROM page JOIN music_objects o ON o.id=page.id"
+                    + object_joins
+                    + " "
+                    + review_join
+                    + " "
+                    + conditions
+                    + " ORDER BY "
+                    + ordering
+                    + ",o.id"
+                )
+            items = _rows(c, sql, **params)
+            for item in items:
+                item.pop("release_row_number", None)
+                item.pop("release_signature", None)
+                item.pop("release_group_rank", None)
             music_ratings.enrich(c, scope, items)
             return {"items": items, "total": total, "offset": r.offset}
         if action == "browse-context":
@@ -2399,7 +2773,12 @@ class MusicService:
             if redirect is not None and redirect.get("target_id") is not None:
                 # An id can be superseded more than once, so the mapping carries the id
                 # that is still live and falls back to its own first hop when nothing is.
-                item = _detail(c, scope, redirect.get("final_id") or redirect["target_id"])
+                item = _detail(
+                    c,
+                    scope,
+                    redirect.get("final_id") or redirect["target_id"],
+                    include_related=r.include_related,
+                )
                 item["lifecycle_redirect"] = {
                     "old_id": redirect["old_id"],
                     "kind": redirect["kind"],
@@ -2410,7 +2789,7 @@ class MusicService:
                     "depth": redirect.get("depth", 0),
                 }
                 return {"item": item}
-            return {"item": _detail(c, scope, r.id)}
+            return {"item": _detail(c, scope, r.id, include_related=r.include_related)}
         if action == "stats":
             return {
                 "listening": _rows(
@@ -2626,7 +3005,7 @@ class MusicService:
                 _snapshot(c, actor, scope, identifier, "music.unarchived", p, privacy)
                 # "show" is the audit verb for making a hidden record visible again.
                 audit(c, actor, scope, identifier, "show")
-            release_ids = c.execute(
+            release_ids: Iterable[UUID] = c.execute(
                 text(
                     "SELECT DISTINCT t.release_id FROM music_tracks t JOIN music_objects o "
                     "ON o.id=t.release_id AND o.scope_id=t.scope_id WHERE t.scope_id=:s "
@@ -2814,6 +3193,7 @@ class MusicService:
                 catalog_explicit=catalog_explicit,
                 classes_explicit=classes_explicit,
                 snapshot_result=state,
+                profile_fields_set=r.object.model_fields_set,
             )
             item = _detail(c, scope, identifier, snapshot=state)
             if (
@@ -2937,7 +3317,45 @@ class MusicService:
             c, actor, scope, "Music " + action, "\n".join([item["title"], r.comment, r.reason])
         )
         _safe(r.platform)
-        if action == "track-promote":
+        if action == "track-profile-restore":
+            if item["kind"] != "track":
+                raise ValueError("music.track_required")
+            if not r.confirm or not r.reason.strip():
+                raise ValueError("music.confirmation_required")
+            if (
+                r.profile_restore != TRACK_EMPTY_PROFILE_RECOVERY
+                or r.history_revision is None
+                or r.history_revision >= item["revision"]
+            ):
+                raise ValueError("music.invalid_profile_restore")
+            historical = c.scalar(
+                text(
+                    "SELECT snapshot FROM music_history WHERE scope_id=:s AND object_id=:id "
+                    "AND revision=:rev"
+                ),
+                {"s": scope, "id": r.id, "rev": r.history_revision},
+            )
+            if not historical or any(
+                key not in historical or historical[key] != value
+                for key, value in TRACK_EMPTY_PROFILE_RECOVERY.items()
+            ):
+                raise ValueError("music.profile_restore_snapshot_mismatch")
+            profile = c.scalar(
+                text("SELECT data FROM music_profiles WHERE id=:id AND scope_id=:s"),
+                {"id": r.id, "s": scope},
+            )
+            if profile is None or any(key in profile for key in TRACK_EMPTY_PROFILE_RECOVERY):
+                raise ValueError("music.profile_restore_conflict")
+            profile = {**profile, **r.profile_restore}
+            _safe_profile(profile)
+            c.execute(
+                text(
+                    "UPDATE music_profiles SET data=CAST(:data AS jsonb) "
+                    "WHERE id=:id AND scope_id=:s"
+                ),
+                {"id": r.id, "s": scope, "data": json.dumps(profile)},
+            )
+        elif action == "track-promote":
             if item["kind"] != "track" or not r.recording_id:
                 raise ValueError("music.track_required")
             parent = _object(c, scope, r.recording_id)
@@ -3026,7 +3444,7 @@ class MusicService:
             _snapshot(c, actor, scope, child, "track.promoted", p, privacy)
             _snapshot(c, actor, scope, r.id, "track.promoted", p, privacy)
             return {"item": _detail(c, scope, child), "duplicate": False}
-        if action == "track-save":
+        elif action == "track-save":
             if item["kind"] != "track" or not r.track:
                 raise ValueError("music.track_required")
             release_id = c.scalar(
@@ -3063,9 +3481,7 @@ class MusicService:
                     "secs": r.track.duration_seconds,
                 },
             )
-            existing_relations = _relation_keys(c, scope, r.id)
-            c.execute(text("DELETE FROM music_relations WHERE subject_id=:id"), {"id": r.id})
-            _relations(c, scope, r.id, r.track.relations, existing_relations)
+            _replace_relations(c, scope, r.id, r.track.relations)
             music_taxonomy.assign(c, scope, r.id, "tag", r.track.tag_ids)
             profile = r.track.model_dump(
                 include={
@@ -3083,9 +3499,10 @@ class MusicService:
                 )
                 or {}
             )
-            for key in ("lyrics", "critical_reception", "image_attributions", "image_frames"):
-                if key in previous_profile and key not in r.track.model_fields_set:
-                    profile[key] = previous_profile[key]
+            profile = {
+                **previous_profile,
+                **{k: v for k, v in profile.items() if k in r.track.model_fields_set},
+            }
             _safe(json.dumps(profile, ensure_ascii=False))
             c.execute(
                 text(
@@ -3110,6 +3527,9 @@ class MusicService:
             image_bytes, width, height = prepared_image or normalize(r.image_data)
             filename = _safe(r.filename)
             image_hash = hashlib.sha256(image_bytes).hexdigest()
+            # Different objects may upload the same bytes concurrently. Deduplication
+            # shares only this content key, while credits stay on the owning object.
+            lock_resources(c, "music-image", [(scope, image_hash)])
             identifier = c.scalar(
                 text(
                     "SELECT id FROM music_images WHERE scope_id=:s AND sha256=:hash "
@@ -3310,6 +3730,7 @@ class MusicService:
             except (KeyError, ValueError):
                 raise ValueError("music.invalid_timezone") from None
             if r.source_event_id:
+                lock_resources(c, "music-listening-event", [(scope, r.platform, r.source_event_id)])
                 existing = _rows(
                     c,
                     "SELECT * FROM music_listening_events WHERE scope_id=:s "
@@ -3326,8 +3747,8 @@ class MusicService:
                     # a second row.
                     owner = old["object_id"]
                     link = music_lifecycle.redirect(c, scope, owner)
-                    if link is not None and link.get("target_id") is not None:
-                        owner = link["target_id"]
+                    if link is not None and link.get("final_id") is not None:
+                        owner = link["final_id"]
                     if (
                         owner,
                         old["started_at"],
@@ -3387,7 +3808,15 @@ class MusicService:
         else:
             raise ValueError("music.invalid_action")
         state = _snapshot(c, actor, scope, r.id, action, p, privacy)
-        if action == "track-save":
+        if action in {"track-save", "track-profile-restore"}:
             owner = c.scalar(text("SELECT release_id FROM music_tracks WHERE id=:id"), {"id": r.id})
             _snapshot(c, actor, scope, owner, "track.updated", p, privacy)
-        return {"item": _detail(c, scope, r.id, snapshot=state)}
+        result = {"item": _detail(c, scope, r.id, snapshot=state)}
+        if action == "track-profile-restore":
+            result.update(
+                {
+                    "restored_profile_keys": sorted(TRACK_EMPTY_PROFILE_RECOVERY),
+                    "history_revision": r.history_revision,
+                }
+            )
+        return result

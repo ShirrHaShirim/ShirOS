@@ -43,14 +43,12 @@ def test_submission_idempotency_and_human_approval(db_engine: Engine, tmp_path: 
     proposer = actor(db_engine, scope, "proposer")
     review = workflow(db_engine, scope, tmp_path)
     result = submit(
-        db_engine, proposer, scope, "Synthetic draft", "Synthetic health proposal note", request
+        db_engine, proposer, scope, "Synthetic draft", "My health proposal note", request
     )
     assert result["status"] == "pending"
     assert result["memory_id"] == ""
     assert (
-        submit(
-            db_engine, proposer, scope, "Synthetic draft", "Synthetic health proposal note", request
-        )
+        submit(db_engine, proposer, scope, "Synthetic draft", "My health proposal note", request)
         == result
     )
     with pytest.raises(ValueError, match="request_conflict"):
@@ -74,9 +72,7 @@ def test_submission_idempotency_and_human_approval(db_engine: Engine, tmp_path: 
     assert proposal_status(db_engine, proposer, scope, request)["status"] == "invalidated"
     assert proposal_status(db_engine, proposer, scope, request)["memory_id"] == ""
     with pytest.raises(PermissionError, match="revoked"):
-        submit(
-            db_engine, proposer, scope, "Synthetic draft", "Synthetic health proposal note", uuid4()
-        )
+        submit(db_engine, proposer, scope, "Synthetic draft", "My health proposal note", uuid4())
 
 
 @pytest.mark.integration
@@ -119,18 +115,16 @@ def test_rejected_duplicates_stay_closed(db_engine: Engine, tmp_path: Path) -> N
     scope, request = uuid4(), uuid4()
     proposer = actor(db_engine, scope, "proposer")
     review = workflow(db_engine, scope, tmp_path)
-    result = submit(
-        db_engine, proposer, scope, "Synthetic", "Synthetic health rejected note", request
-    )
+    result = submit(db_engine, proposer, scope, "Synthetic", "My health rejected note", request)
     review.reject(scope, UUID(result["candidate_id"]))
     assert (
-        submit(db_engine, proposer, scope, "Synthetic", "Synthetic health rejected note", request)[
+        submit(db_engine, proposer, scope, "Synthetic", "My health rejected note", request)[
             "status"
         ]
         == "rejected"
     )
     with pytest.raises(ValueError, match="closed"):
-        submit(db_engine, proposer, scope, "Synthetic", "Synthetic health rejected note", uuid4())
+        submit(db_engine, proposer, scope, "Synthetic", "My health rejected note", uuid4())
 
 
 @pytest.mark.integration

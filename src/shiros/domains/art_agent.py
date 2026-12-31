@@ -10,7 +10,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, Engine, text
 
 from shiros.adapters.database.records import lock_writes
-from shiros.domains.art import ArtRequest, _json, _rows
+from shiros.content_review import review_mutation, transaction
+from shiros.domain_search import DOMAIN_POOL_LIMIT, DomainCandidate, search_domain
+from shiros.domains.art import (
+    LITERATURE_FORMS,
+    MAX_LITERATURE_TEXT_CHARS,
+    ArtRequest,
+    _json,
+    _rows,
+)
 from shiros.domains.art_objects import CONFIGS, DOMAINS, FILM_FORMS, ArtObjectService, ObjectRequest
 from shiros.domains.music import _safe
 from shiros.identity import DatabasePermissions
@@ -40,6 +48,9 @@ WRITES = frozenset(
         "status",
         "viewing",
         "text-save",
+        "text-chapters-save",
+        "annotation-save",
+        "annotation-delete",
         "bookmark-save",
         "bookmark-delete",
         "people-create",
@@ -87,9 +98,14 @@ class ArtAgentService:
         return rows[0]
 
     def run(self, action: str, r: AgentRequest) -> dict[str, Any]:
+        if action in READS:
+            return self._execute(action, r)
+        return review_mutation(self, "agent", action, r, lambda: self._execute(action, r))
+
+    def _execute(self, action: str, r: AgentRequest) -> dict[str, Any]:
         if action not in READS | WRITES:
             raise ValueError("art.invalid_action")
-        with self.engine.connect() as c:
+        with transaction(self.engine) as c:
             permissions = DatabasePermissions(c)
             permissions.require(self.actor, self.scope, "read")
             if action in WRITES:
@@ -98,15 +114,60 @@ class ArtAgentService:
             return {
                 "domains": ["literature", *sorted(DOMAINS)],
                 "forms": {
-                    "literature": ["short_story", "novel", "essay", "poetry"],
+                    "literature": LITERATURE_FORMS,
                     "film": FILM_FORMS,
                     **{k: v["forms"] for k, v in CONFIGS.items()},
                 },
                 "read_actions": sorted(READS),
+                "search": {"actions": ["list", "people-list"], "fields": ["query", "mode"],
+                           "modes": ["light", "medium", "deep"], "default": "deep",
+                           "sort": "Explicit sort retains native catalog order."},
                 "write_actions": sorted(WRITES),
                 "delete_policy": "reversible_archive",
                 "merge_policy": "preview_token_and_both_revisions",
                 "patch_policy": "omitted_fields_preserved",
+                "literature_text_max_chars": MAX_LITERATURE_TEXT_CHARS,
+                "literature_chapter_edit": {
+                    "action": "text-chapters-save",
+                    "text_id_required": True,
+                    "chapters": "section_id, optional title, edits [{start,end,body}]",
+                    "offset_units": "UTF-16 in original paragraphs joined by two newlines",
+                    "response": "revision, text_revision, invalidated_sections (no full text)",
+                },
+                "literature_metadata": {
+                    "multi_value": ["author_ids", "languages", "forms"],
+                    "optional": ["work_information", "background"],
+                    "legacy_primary_fields": ["author_id", "language", "form"],
+                    "collections": (
+                        "create with kind=collection and ordered member_ids; update to edit members"
+                    ),
+                    "list": (
+                        "default: collections and uncollected works together; matching members "
+                        "surface their collections. Use kind=work,include_members=true for "
+                        "a complete work picker; kind=collection for collections only"
+                    ),
+                },
+                "literature_annotations": {
+                    "save": "annotation-save",
+                    "delete": "annotation-delete",
+                    "fields": [
+                        "text_id",
+                        "section_id",
+                        "paragraph_index",
+                        "text_offset",
+                        "end_paragraph_index",
+                        "end_offset",
+                        "quote",
+                        "content",
+                        "model",
+                    ],
+                    "offset_units": (
+                        "UTF-16, end exclusive; one chapter, multiple paragraphs allowed"
+                    ),
+                    "source": "ai (server assigned on agent writes)",
+                    "update": "annotation_id plus content; omit location to preserve anchor",
+                    "stale": "text edits retain annotations but mark affected anchors stale",
+                },
             }
         if action in {
             "archived",
@@ -122,7 +183,7 @@ class ArtAgentService:
             return self._lifecycle(action, r)
         people = action.startswith("people-")
         if action in {"detail", "history", "people-detail"} and r.id:
-            with self.engine.connect() as c:
+            with transaction(self.engine) as c:
                 target = c.scalar(
                     text("SELECT target_id FROM art_redirects WHERE scope_id=:s AND old_id=:id"),
                     {"s": self.scope, "id": r.id},
@@ -155,7 +216,7 @@ class ArtAgentService:
         ):
             raise ValueError("art.identity_in_fields")
         if action in {"update", "people-update"}:
-            with self.engine.connect() as c:
+            with transaction(self.engine) as c:
                 old = self._record(c, r.id, people)
                 if not people and old["domain"] != r.domain:
                     raise ValueError("art.invalid_domain")
@@ -166,6 +227,17 @@ class ArtAgentService:
                 kept["title"] = old["title"]
                 if not people and r.domain == "literature":
                     kept["author_id"] = old["author_id"]
+                    for singular, plural in (
+                        ("author_id", "author_ids"),
+                        ("language", "languages"),
+                        ("form", "forms"),
+                    ):
+                        if (
+                            singular in payload
+                            and plural not in payload
+                            and str(payload[singular] or "") != str(kept.get(singular) or "")
+                        ):
+                            kept.pop(plural, None)
                 if people:
                     kept["kind"] = old["kind"]
                 kept.update(payload)
@@ -175,19 +247,86 @@ class ArtAgentService:
                 if video.get("type") != "url":
                     raise ValueError("art.agent_local_file_forbidden")
         payload.update(id=r.id, revision=r.revision, domain=r.domain)
+        if mapped == "list":
+            mode = payload.pop("mode", "deep")
+            if mode not in ("light", "medium", "deep"):
+                raise ValueError("art.invalid_search_mode")
+            model = ArtRequest if people or r.domain == "literature" else ObjectRequest
+            request = model.model_validate(payload)
+            if request.query.strip() and "sort" not in r.fields:
+                return self._rank_list(request, people, mode)
         if people:
             return self.service.people(mapped, ArtRequest.model_validate(payload))
         if r.domain == "literature":
             if action == "viewing":
                 raise ValueError("art.invalid_action")
+            if action == "annotation-save":
+                payload["annotation_source"] = "ai"
             return self.service.run(mapped, ArtRequest.model_validate(payload))
-        if action.startswith("text-") or action.startswith("bookmark-"):
+        if action.startswith(("text-", "bookmark-", "annotation-")):
             raise ValueError("art.invalid_action")
         return self.service.run_object(
             "film" if r.domain == "film" else "visual",
             mapped,
             ObjectRequest.model_validate(payload),
         )
+
+    def _rank_list(
+        self, request: ArtRequest | ObjectRequest, people: bool, mode: str
+    ) -> dict[str, Any]:
+        def listing(
+            term: str, limit: int, offset: int = 0, exclude_ids: tuple[UUID, ...] = ()
+        ) -> dict[str, Any]:
+            page = request.model_copy(
+                update={"query": term[:250], "limit": limit, "offset": offset}
+            )
+            with transaction(self.engine) as c:
+                DatabasePermissions(c).require(self.actor, self.scope, "read")
+                if isinstance(page, ObjectRequest):
+                    assert page.domain is not None and page.domain in DOMAINS
+                    return self.service._objects(c, page.domain, page, exclude_ids=exclude_ids)
+                if people:
+                    return self.service._people(c, page, exclude_ids=exclude_ids)
+                return self.service._list(c, page, exclude_ids=exclude_ids)
+
+        query = request.query.strip()
+        original = listing(query, DOMAIN_POOL_LIMIT)
+        pages = {query: original}
+
+        def recall(term: str, limit: int) -> list[DomainCandidate]:
+            if term not in pages:
+                pages[term] = listing(term, limit)
+            candidates = []
+            for item in pages[term]["items"]:
+                description = " ".join(str(item.get(k) or "") for k in
+                                       ("original_title", "form", "year", "summary", "kind"))
+                candidates.append(DomainCandidate(
+                    str(item["id"]), item["title"], description[:1500], item
+                ))
+            return candidates
+
+        ranked, search = search_domain(query, mode, recall, limit=DOMAIN_POOL_LIMIT)
+        # The model pass may outlive a revocation, archive or edit. Reread
+        # through the same permission- and filter-aware catalog operations.
+        fresh: dict[str, dict[str, Any]] = {}
+        for term in pages:
+            page = listing(term, DOMAIN_POOL_LIMIT)
+            fresh.update((str(row["id"]), row) for row in page["items"])
+            if term == query:
+                original = page
+        head = [fresh[str(row["id"])] for row in ranked if str(row["id"]) in fresh]
+        start, end = request.offset, request.offset + request.limit
+        items = head[start:end]
+        # All remaining literal matches follow the ranked window. Exclusion is
+        # applied to the native listing after the literature collection projection.
+        head_ids = tuple(row["id"] for row in head)
+        total = len(head)
+        if original["total"] > sum(row["id"] in head_ids for row in original["items"]):
+            remaining = request.limit - len(items)
+            tail = listing(query, max(1, remaining), max(0, start - len(head)), head_ids)
+            items.extend(tail["items"][:remaining])
+            total += tail["total"]
+        return {**original, "items": items, "total": total, "search": search}
 
     def _plan(
         self, c: Connection, r: AgentRequest, people: bool
@@ -252,12 +391,12 @@ class ArtAgentService:
     def _lifecycle(self, action: str, r: AgentRequest) -> dict[str, Any]:
         people = action.startswith("people-")
         table = "art_party_records" if people else "art_work_records"
-        with self.engine.begin() as c:
+        with transaction(self.engine) as c:
             permissions = DatabasePermissions(c)
             permissions.require(self.actor, self.scope, "read")
             if action not in READS:
                 permissions.require(self.actor, self.scope, "art_write")
-                lock_writes(c)
+                lock_writes(c, self.scope)
             if action == "archived":
                 return {
                     "items": _rows(
@@ -313,7 +452,8 @@ class ArtAgentService:
                 used = c.scalar(
                     text(
                         "SELECT EXISTS(SELECT 1 FROM art_works WHERE scope_id=:s AND "
-                        "(author_id=:id OR data->'credits' @> CAST(:credit AS jsonb))) OR "
+                        "(author_id=:id OR data->'author_ids' ? CAST(:id AS text) "
+                        "OR data->'credits' @> CAST(:credit AS jsonb))) OR "
                         "EXISTS(SELECT 1 FROM art_texts WHERE scope_id=:s AND "
                         "translator_id=:id)"
                     ),
@@ -351,6 +491,18 @@ class ArtAgentService:
             if not people and work["id"] in {source, target}:
                 continue
             data = dict(work["data"])
+            if people and "author_ids" in data:
+                data["author_ids"] = list(
+                    dict.fromkeys(
+                        str(target) if x == str(source) else x for x in data["author_ids"]
+                    )
+                )
+            if not people and "member_ids" in data:
+                data["member_ids"] = list(
+                    dict.fromkeys(
+                        str(target) if x == str(source) else x for x in data["member_ids"]
+                    )
+                )
             if people and "credits" in data:
                 data["credits"] = [
                     {**credit, "person_id": str(target)}
@@ -430,6 +582,10 @@ class ArtAgentService:
             if r.resolutions.get("author_id") == "source" or not target.get("author_id")
             else target.get("author_id")
         )
+        if not people and target["domain"] == "literature" and "author_ids" in data:
+            data["author_ids"] = list(
+                dict.fromkeys(([str(author)] if author else []) + data["author_ids"])
+            )
         extra = "" if people else ",author_id=:author"
         c.execute(
             text(

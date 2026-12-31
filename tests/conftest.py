@@ -11,6 +11,16 @@ from sqlalchemy import Engine, make_url
 from shiros.adapters.database.connection import make_engine
 
 
+@pytest.fixture(scope="session", autouse=True)
+def isolate_mcp_execution_log(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    from shiros import mcp_trace
+
+    with pytest.MonkeyPatch.context() as patch:
+        trace_path = tmp_path_factory.getbasetemp() / "mcp-knowledge.sqlite3"
+        patch.setattr(mcp_trace, "DATABASE", trace_path)
+        yield
+
+
 @pytest.fixture(scope="session")
 def db_engine() -> Iterator[Engine]:
     raw = os.environ.get("SHIROS_TEST_DATABASE_URL")

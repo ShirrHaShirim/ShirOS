@@ -1,6 +1,6 @@
 """L0 Snapshot, L1 Summary and L2 permitted sources remain distinct."""
 
-from typing import Protocol
+from typing import Literal, Protocol
 from uuid import UUID
 
 from pydantic import Field
@@ -15,6 +15,9 @@ class Memory(PersistentRecord):
     supersedes_id: UUID | None = None
     domain: str
     text: str
+    stability: Literal["permanent", "long", "phase", "transient"] = "long"
+    superseded_by: UUID | None = None
+    disputed: bool = False
 
 
 class MemoryRepository(Protocol):
